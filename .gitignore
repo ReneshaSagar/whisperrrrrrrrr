@@ -1,4 +1,8 @@
-# Credentials & Secrets
+# ==============================================================================
+# Omnipanel AI - Environment & Security Ignore Matrix
+# ==============================================================================
+
+# Credentials, Private Keys & Environment Variables (NEVER COMMIT)
 .env
 .env.local
 .env.development.local
@@ -8,8 +12,26 @@
 *.env
 **/*.env
 **/*.env.local
+*.pem
+*.key
+*.cert
+*.pfx
+*.p12
+credentials*.json
+service-account*.json
+token*.json
+auth*.json
 
-# Node / Frontend Dependencies & Builds
+# Databases & Local Data Caches (Prevent committed local state)
+*.db
+*.sqlite
+*.sqlite3
+prisma/*.db
+*.db-journal
+*.sqlite-journal
+data.backup.json
+
+# Node & Frontend Dependencies & Builds
 node_modules/
 .next/
 out/
@@ -23,8 +45,11 @@ yarn-error.log*
 *.log
 *.bak
 .pnpm-debug.log*
+*.tsbuildinfo
+coverage/
+.turbo/
 
-# Python Backend Cache & Environments
+# Python Backend Cache & Environments (if any)
 __pycache__/
 *.pyc
 *.pyo
@@ -38,11 +63,6 @@ pip-delete-this-directory.txt
 .tox/
 .coverage
 .coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*,cover
-.hypothesis/
 .pytest_cache/
 
 # Operating System Files
@@ -51,7 +71,7 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 
-# IDE & Editor Files
+# IDE, Editor & Personal Agent Sessions
 .idea/
 .vscode/
 *.suo
@@ -60,11 +80,11 @@ Desktop.ini
 *.sln
 *.swp
 *.swo
-
-# Project specific
 .gemini/
 .agents/
+.antigravity/
+.agy/
 transcript.jsonl
+transcript_full.jsonl
 PROJECT_OVERVIEW.md
-*.tsbuildinfo
 skills-lock.json

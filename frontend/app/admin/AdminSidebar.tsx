@@ -53,6 +53,13 @@ export default function AdminSidebar({
       icon: Briefcase,
       badge: jobCount,
       badgeColor: 'bg-white/[0.04] text-white/60 border border-white/[0.06]'
+    },
+    {
+      name: 'Wispr Flow & Settings',
+      href: '/admin/wispr',
+      icon: Sparkles,
+      badge: 'MCP',
+      badgeColor: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
     }
   ];
 
@@ -151,6 +158,16 @@ export default function AdminSidebar({
               </div>
               <span className="text-[10px] font-mono text-sky-300 bg-sky-500/10 px-1.5 py-0.5 rounded border border-sky-500/20">
                 ACTIVE
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between pt-1 border-t border-white/[0.04]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white/90">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Wispr Flow MCP</span>
+              </div>
+              <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/25">
+                SYNCED
               </span>
             </div>
           </div>

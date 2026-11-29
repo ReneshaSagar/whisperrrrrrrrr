@@ -1,0 +1,24 @@
+{
+  "name": "omnipanel-ai-workspace",
+  "version": "1.0.0",
+  "description": "Omnipanel AI with Deep Wispr Flow Voice Productivity & Meeting Intelligence",
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix frontend install",
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix frontend run start",
+    "lint": "npm --prefix frontend run lint",
+    "typecheck": "npm --prefix frontend run -- tsc --noEmit"
+  },
+  "keywords": [
+    "wispr-flow",
+    "voice-ai",
+    "mcp",
+    "recruitment",
+    "speech-to-text",
+    "webrtc"
+  ],
+  "author": "Plantra Labs",
+  "license": "MIT"
+}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Calendar } from 'lucide-react';
 import { ApplicantRow } from '../ApplicantsClient';
+import WisprDictationButton from '@/components/wispr/WisprDictationButton';
 
 interface DecisionModalProps {
   activeModalApp: ApplicantRow;
@@ -105,13 +106,27 @@ export default function DecisionModal({
           )}
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-mono font-medium text-white/70">
-              {modalStatus === 'REJECTED' 
-                ? 'Rejection Reason / Skill Gaps' 
-                : modalStatus === 'SELECTED'
-                ? 'Hiring Justification & Key Strengths'
-                : 'Notes / Match Rationale'}
-            </label>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="block text-xs font-mono font-medium text-white/70">
+                {modalStatus === 'REJECTED' 
+                  ? 'Rejection Reason / Skill Gaps' 
+                  : modalStatus === 'SELECTED'
+                  ? 'Hiring Justification & Key Strengths'
+                  : 'Notes / Match Rationale'}
+              </label>
+              <WisprDictationButton
+                compact
+                label="Dictate Decision Note"
+                placeholderSample={
+                  modalStatus === 'REJECTED'
+                    ? `Candidate showed surface-level familiarity with distributed systems and missed partition tolerance trade-offs during Arjun Mehta's technical probe.`
+                    : `Exceptional distributed systems depth, O(1) sliding window implementation in Round 1, and strong engineering ownership verified in Wispr Flow transcript.`
+                }
+                onTranscript={(spoken) =>
+                  setModalReason(modalReason ? `${modalReason} ${spoken}` : spoken)
+                }
+              />
+            </div>
             <textarea
               value={modalReason}
               onChange={(e) => setModalReason(e.target.value)}

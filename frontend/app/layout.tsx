@@ -33,9 +33,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <body className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${newsreader.variable} font-sans bg-[#030304] text-[#f4f4f5] antialiased selection:bg-purple-500/30 selection:text-white`} suppressHydrationWarning>
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} forcedTheme="dark">
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
           {Navbar ? <Navbar /> : null}
           <main className="min-h-screen">{children}</main>
         </ThemeProvider>

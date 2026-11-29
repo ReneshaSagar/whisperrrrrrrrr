@@ -32,6 +32,7 @@ import {
   Github,
   Linkedin
 } from 'lucide-react';
+import RecruiterVoiceAssistantPanel from '@/components/wispr/RecruiterVoiceAssistantPanel';
 
 export interface DashboardStats {
   totalJobs: number;
@@ -150,6 +151,14 @@ export default function AdminDashboardClient({
         {/* Global Action Bar */}
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <Link
+            href="/admin/wispr"
+            className="px-4 py-2 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 font-medium text-xs rounded-xl border border-emerald-500/35 transition flex items-center gap-2 shadow-[0_0_15px_rgba(16,185,129,0.12)]"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Wispr Flow Hub & MCP</span>
+          </Link>
+
+          <Link
             href="/admin/jobs/new"
             className="px-4 py-2 bg-white/[0.04] hover:bg-white/[0.08] text-white/80 hover:text-white font-medium text-xs rounded-xl border border-white/[0.08] transition flex items-center gap-2"
           >
@@ -261,6 +270,9 @@ export default function AdminDashboardClient({
           </div>
         </Link>
       </div>
+
+      {/* ── Wispr Flow Recruiter Voice Assistant & Command Bar ────────────── */}
+      <RecruiterVoiceAssistantPanel embedded={true} />
 
       {/* ── Main Section: Live Interview Command Center & Recent Applicants ──── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

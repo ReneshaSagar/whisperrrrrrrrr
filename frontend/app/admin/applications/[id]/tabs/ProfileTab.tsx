@@ -1,4 +1,8 @@
-import { User, FileText, Github, Linkedin, ExternalLink, Briefcase, Activity } from 'lucide-react';
+"use client";
+
+import React, { useState } from 'react';
+import { User, FileText, Github, Linkedin, ExternalLink, Briefcase, Activity, Mic, Sparkles, CheckCircle2 } from 'lucide-react';
+import WisprDictationButton from '@/components/wispr/WisprDictationButton';
 
 interface ProfileTabProps {
   application: any;
@@ -8,6 +12,39 @@ interface ProfileTabProps {
 }
 
 export default function ProfileTab({ application, candidate, candidateContext, job }: ProfileTabProps) {
+  const [feedbackText, setFeedbackText] = useState('');
+  const [feedbackType, setFeedbackType] = useState('CANDIDATE_FEEDBACK');
+  const [savedNotes, setSavedNotes] = useState<any[]>(application?.wisprRecruiterNotes || []);
+  const [saving, setSaving] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(false);
+
+  const handleSaveDictatedFeedback = async () => {
+    if (!feedbackText.trim()) return;
+    setSaving(true);
+    try {
+      const res = await fetch('/api/wispr/voice-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'SAVE_DICTATED_NOTE',
+          applicationId: application.id,
+          candidateId: candidate?.id,
+          category: feedbackType,
+          text: feedbackText,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setSavedNotes(data.allNotesForApplication || [data.note, ...savedNotes]);
+        setFeedbackText('');
+        setSavedBanner(true);
+        setTimeout(() => setSavedBanner(false), 3000);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Identity Card */}
@@ -174,6 +211,88 @@ export default function ProfileTab({ application, candidate, candidateContext, j
           )}
         </div>
       )}
+
+      {/* Wispr Flow Direct Candidate Profile Voice Feedback & Evaluation Dictation (Requirements 7, 8, 11) */}
+      <div className="bg-[#0a0a0d] rounded-3xl border border-emerald-500/25 p-6 sm:p-8 shadow-[0_0_30px_rgba(16,185,129,0.08)] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.06]">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Wispr Flow Voice Dictation · Candidate Profile Notes</span>
+            </div>
+            <h3 className="text-base font-bold text-white mt-0.5">
+              Dictate Candidate Feedback, Evaluation Notes & Hiring Updates
+            </h3>
+          </div>
+
+          <WisprDictationButton
+            label="Dictate Feedback"
+            placeholderSample={`Candidate ${candidate?.name || ''} shows strong production distributed systems and GitHub repository velocity. Recommend probing multi-region failover benchmarks during final debrief.`}
+            onTranscript={(spoken) =>
+              setFeedbackText((prev) => (prev ? `${prev} ${spoken}` : spoken))
+            }
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <select
+            value={feedbackType}
+            onChange={(e) => setFeedbackType(e.target.value)}
+            className="bg-[#030304] border border-white/[0.1] rounded-xl px-3 py-2.5 text-xs font-mono text-white"
+          >
+            <option value="CANDIDATE_FEEDBACK">Candidate Feedback</option>
+            <option value="EVALUATION_NOTE">Evaluation Note</option>
+            <option value="HIRING_UPDATE">Hiring Update</option>
+            <option value="INTERNAL_COMMENT">Internal Comment</option>
+          </select>
+
+          <div className="sm:col-span-3 flex gap-2">
+            <input
+              type="text"
+              value={feedbackText}
+              onChange={(e) => setFeedbackText(e.target.value)}
+              placeholder="Speak via Wispr Flow or type candidate feedback directly into profile..."
+              className="flex-1 bg-[#030304] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500/40"
+            />
+            <button
+              type="button"
+              onClick={handleSaveDictatedFeedback}
+              disabled={saving || !feedbackText.trim()}
+              className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black font-bold text-xs font-mono shrink-0 cursor-pointer"
+            >
+              {saving ? 'Saving...' : 'Save Note'}
+            </button>
+          </div>
+        </div>
+
+        {savedBanner && (
+          <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs font-mono flex items-center gap-2">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Voice feedback saved directly to {candidate?.name}&apos;s profile!</span>
+          </div>
+        )}
+
+        {savedNotes.length > 0 && (
+          <div className="space-y-2 pt-1">
+            {savedNotes.map((n: any) => (
+              <div
+                key={n.id}
+                className="p-3.5 rounded-2xl bg-[#030304] border border-white/[0.06] text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between text-[10px] font-mono">
+                  <span className="text-emerald-300 font-bold">
+                    {n.category?.replace(/_/g, ' ')} · by {n.authorName}
+                  </span>
+                  <span className="text-white/35">
+                    {new Date(n.createdAt).toLocaleString()}
+                  </span>
+                </div>
+                <p className="text-white/80">{n.text}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

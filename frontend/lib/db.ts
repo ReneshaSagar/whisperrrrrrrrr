@@ -470,7 +470,17 @@ export interface Database {
   interviewerPool?: CompanyInterviewerPool;
 }
 
-const dbPath = path.join(process.cwd(), 'data.json');
+function resolveDbPath(): string {
+  const directPath = path.join(process.cwd(), 'data.json');
+  if (fs.existsSync(directPath)) return directPath;
+  const frontendPath = path.join(process.cwd(), 'frontend', 'data.json');
+  if (fs.existsSync(frontendPath)) return frontendPath;
+  const relativeFromLib = path.resolve(__dirname, '..', 'data.json');
+  if (fs.existsSync(relativeFromLib)) return relativeFromLib;
+  return directPath;
+}
+
+const dbPath = resolveDbPath();
 
 const defaultDb: Database = {
   companies: [

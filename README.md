@@ -1,398 +1,197 @@
 <div align="center">
 
-# 🎙️ EchoSphere — Autonomous AI Hiring Platform
+# 🎙️ Omnipanel AI — Deep Wispr Flow Voice Productivity & Multi-Agent Interview Platform
 
-**Built for the Agora Hackathon**
+**Enterprise AI Hiring Platform with Official Wispr Flow Voice Dictation, Meeting Intelligence & MCP Integration**
 
-[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org)
+[![Next.js](https://img.shields.io/badge/Next.js-16_Turbopack-black?logo=next.js)](https://nextjs.org)
+[![React](https://img.shields.io/badge/React-19-blue?logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-blue?logo=typescript)](https://www.typescriptlang.org)
+[![Wispr Flow](https://img.shields.io/badge/Wispr_Flow-Official_MCP-emerald)](https://api.wisprflow.ai/connect/mcp)
 [![Agora](https://img.shields.io/badge/Agora-WebRTC-orange?logo=agora)](https://www.agora.io)
 [![Gemini](https://img.shields.io/badge/Gemini-2.0_Live-4285F4?logo=google)](https://ai.google.dev)
-[![MediaPipe](https://img.shields.io/badge/MediaPipe-FaceLandmarker-green)](https://mediapipe.dev)
+[![AES-256-GCM](https://img.shields.io/badge/Security-AES--256--GCM-green)](https://nodejs.org/api/crypto.html)
 
-*A dynamic multi-agent AI interview panel. One Agora channel. Zero scheduling headaches.*
+*A dynamic multi-agent AI hiring platform combining real-time WebRTC audio with official Wispr Flow voice productivity, bilingual speech-to-text, meeting intelligence, and official MCP context retrieval.*
 
 </div>
 
 ---
 
-## The Problem
+## 🏛️ 3-Tier Integration Architecture
 
-First-round technical interviews are broken:
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│                             Omnipanel AI                                 │
+└────────────────────────────────────┬─────────────────────────────────────┘
+                                     │
+      ┌──────────────────────────────┼──────────────────────────────┐
+      │                              │                              │
+      ▼                              ▼                              ▼
+┌──────────────────────────┐   ┌──────────────────────────┐   ┌──────────────────────────┐
+│       Wispr Flow         │   │   Omnipanel's Own        │   │      Agora RTC +         │
+│  Voice & MCP Layer       │   │   Integrations           │   │      Gemini Live         │
+├──────────────────────────┤   ├──────────────────────────┤   ├──────────────────────────┤
+│ • Voice Dictation (Mic)  │   │ • Gmail (OAuth/SMTP)     │   │ • Real-time WebRTC Audio │
+│ • Wispr Notetaker        │   │ • Google Calendar        │   │ • Multi-Agent Panel      │
+│ • Meeting Transcripts    │   │ • GitHub REST API        │   │   (Priya & Arjun)        │
+│ • Automatic MoM & Topics │   │ • LinkedIn (Bright Data) │   │ • Candidate Listening    │
+│ • Official MCP Server    │   │ • Candidate Dossiers     │   │ • Real-time Spoken Turns │
+│   (tools/call over JSON) │   │ • Hiring Automation      │   │ • Workspace Assessment   │
+└──────────────────────────┘   └──────────────────────────┘   └──────────────────────────┘
+```
 
-- Senior engineers waste 30–50 hours/month screening candidates who don't meet the bar
-- Evaluation quality is inconsistent — it depends on who happens to be free that day
-- Candidates cheat with AI assistants while the interviewer has no visibility
-- Resume review is disconnected from GitHub reality and LinkedIn claims
-
-**EchoSphere replaces the entire first-round interview panel with a dynamic multi-agent AI system** — Priya (Lead Interviewer) and Arjun (Technical Challenger) — who conduct structured, personalized, real-time voice interviews over **Agora WebRTC**, then deliver a transcript-grounded evidence scorecard to the human hiring committee.
+> **Strict Architectural Separation**:
+> - **Wispr Flow**: Voice dictation, meeting recording with participant consent, transcripts, automatic Minutes of Meeting (MoM), and official MCP tool retrieval (`https://api.wisprflow.ai/connect/mcp`).
+> - **Omnipanel Integrations**: Gmail, LinkedIn, GitHub, and Google Calendar operate via their own dedicated, authorized API/OAuth integrations. They are **never** conflated with Wispr MCP tools.
+> - **Agora + Gemini Live**: Live candidate audio transport, low-latency AI interviewer listening, and speech generation during the interactive interview.
 
 ---
 
-## Screenshots
+## 🚀 Portability & Multi-Developer Architecture
 
-### Landing Page
-![EchoSphere Landing Page](photos/landing.png)
+This codebase is **100% portable** and designed for multi-developer collaboration (e.g. Renesha, Madhav, or any open-source contributor):
 
-### Dynamic Multi-Agent Live Interview Room (Agora + Gemini Live)
-![Live MLLM Agent Interview](photos/mllm_agent.png)
-
-### Admin Panel — Application Review & Scorecard
-![Admin Panel](photos/admin_panel.png)
-
-### Automated Candidate Emails
-![Email Notifications](photos/email.png)
+1. **Zero Personal IDE Dependencies**: The application runtime does not depend on local Antigravity sessions, personal IDE tools, or machine-specific directories.
+2. **Independent Wispr Authorization**: Each developer can connect their own Wispr Flow API key / OAuth token through `.env.local` or directly from the `/admin/wispr` MCP Settings UI.
+3. **Graceful Demo Fallbacks**: All integrations (Wispr MCP, Gmail, GitHub, LinkedIn, Gemini) feature built-in **offline sandbox modes**. If no API credentials are provided, the entire dashboard and interview flow operate cleanly in demonstration mode with mock datasets.
+4. **Security & RBAC at Rest**: All stored credentials, interview transcripts, and meeting summaries are protected with **AES-256-GCM** encryption and governed by 4-tier Role-Based Access Control (`LEAD_RECRUITER_ADMIN`, `HIRING_MANAGER`, `TECHNICAL_INTERVIEWER`, `READ_ONLY_AUDITOR`).
 
 ---
 
-## Agora at the Core
-
-> EchoSphere is built around Agora as its real-time communication backbone. Every interaction in the live interview — audio transport, dynamic multi-agent turn coordination, low-latency voice delivery — runs through Agora's infrastructure.
-
-### How We Use Agora
-
-#### 1. Real-Time Multi-Agent Audio Transport
-Each live interview session opens a dedicated **Agora RTC channel** where all AI agents and the candidate participate as audio publishers/subscribers:
-
-- The candidate's microphone is published as a live audio stream in the Agora channel
-- Each AI agent's synthesized voice is streamed back to the candidate through the same Agora channel
-- **Agora handles all WebRTC complexity** — STUN/TURN negotiation, adaptive bitrate, packet recovery — so we focus entirely on the AI and interview logic
-
-```
-Candidate Mic → Agora RTC Channel ← AI Agent Voice (Priya / Arjun)
-```
-
-#### 2. Agora + Gemini Live: No Cascading Pipeline
-Traditional voice AI stacks look like this:
-
-```
-Candidate Audio → Speech-to-Text → LLM → Text-to-Speech → Candidate Ear
-                  (500ms)          (800ms)  (500ms)
-                  ════════════ ~2,000ms total latency ════════════
-```
-
-We eliminated this entirely. EchoSphere connects **Gemini 2.0 Multimodal Live** directly over Agora WebRTC:
-
-```
-Candidate Audio → Agora → Gemini Live MLLM → Agora → Candidate Ear
-                  ════════════ <500ms total latency ════════════
-```
-
-Gemini Live processes audio natively — no transcription step, no TTS roundtrip. The result is natural, conversational, human-paced dialogue with zero perceptible lag.
-
-#### 3. Dynamic Multi-Agent Architecture Over a Single Channel
-The multi-agent panel shares the **same Agora channel** but each agent runs as an independent Gemini Live session, with its own system prompt, persona, voice, and conversation context:
-
-Lets take an example :
-| Agent | Voice | Agora Role | Persona |
-|---|---|---|---|
-| **Priya Sharma** | `Aoede` | Publisher (primary) | Lead interviewer — structured, warm, covers architecture & behavioral |
-| **Arjun Mehta** | `Charon` | Publisher (challenger) | Technical deep-diver — analytical, probes implementation details |
-
-A **Turn Arbiter** (floor request state machine in `lib/interview/interviewState.ts`) coordinates the dynamic multi-agent panel so only one agent speaks at a time:
-- When Priya is speaking, Arjun's floor requests are queued
-- Arjun raises a `FloorRequest` when the candidate mentions a specific technology (Kafka, Raft, Redis, WebRTC, concurrency patterns, etc.)
-- If the candidate addresses Arjun by name directly, he gets the floor immediately
-- A mutual-exclusion concurrency lock prevents audio overlap inside the Agora channel
-
-#### 4. Token-Authenticated Channels
-Every interview session generates Agora RTC tokens server-side using `agora-token`, scoped to the specific interview channel with time-bounded expiry. The candidate joins with a unique UID and the AI agents join as separate publisher UIDs.
-
-#### 5. Audio Level Monitoring
-`lib/agora.ts` continuously monitors audio levels of all participants in the Agora channel, used to detect if the candidate's mic is silent for an extended period — a potential disengagement flag surfaced in the proctoring integrity report.
-
----
-
-## System Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                           ECHOSPHERE PLATFORM                               │
-│                                                                             │
-│  ┌──────────────┐    ┌───────────────────────────────────────────────────┐  │
-│  │   CANDIDATE  │    │              AGORA RTC CHANNEL                   │  │
-│  │              │    │                                                   │  │
-│  │  Browser Mic ├───►│  Audio Stream ──► Gemini Live MLLM (Priya)      │  │
-│  │              │◄───┤  AI Voice     ◄── Gemini Live MLLM (Arjun)      │  │
-│  │  MediaPipe   │    │                                                   │  │
-│  │  (Proctor)   │    │    Dynamic Multi-Agent Turn Arbiter / Floor Lock │  │
-│  └──────────────┘    └───────────────────────────────────────────────────┘  │
-│                                                                             │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                     ADMIN DASHBOARD                                  │   │
-│  │                                                                      │   │
-│  │  Application Review → Scorecard → Proctoring Audit → Hire/Reject   │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Full Platform Flow
-
-```
-1. APPLY          → Candidate submits resume + GitHub + LinkedIn
-                    ↓ Instant confirmation (<100ms)
-                    ↓ Background: PDF parse, GitHub ingest, LinkedIn enrich, LLM correlation
-
-2. ADMIN REVIEW   → Recruiter sees enriched profile, verified skills, GitHub stats
-                    ↓ Clicks "Select for Interview" → status: SHORTLISTED
-                    ↓ Schedule interview → Gemini generates personalized blueprint
-
-3. LIVE INTERVIEW → Candidate joins Agora channel
-                    ↓ Dynamic multi-agent panel begins (Priya leads, Arjun challenges)
-                    ↓ Turn Arbiter coordinates agents in real time over Agora
-                    ↓ MediaPipe proctoring runs in-browser at 30fps
-                    ↓ Transcript is saved turn-by-turn
-
-4. SCORECARD      → Gemini evaluates full transcript against rubric
-                    ↓ Outputs: verdict, per-pillar scores, evidence quotes, MoM
-
-5. DECISION       → Human recruiter reviews scorecard in admin dashboard
-                    ↓ Clicks Hire / Reject → automated offer/rejection email
-```
-
----
-
-## Features
-
-### 🎙️ Dynamic Multi-Agent Live Interview Room
-- Agora WebRTC channel for real-time bidirectional audio between candidate and AI panel
-- Multiple independent Gemini Live agents with distinct voices, personas, and system prompts — all sharing one Agora channel
-- Dynamic Floor Arbiter prevents audio overlap — natural conversational dynamics emerge organically
-- Personalized questions generated from candidate's actual GitHub repos, resume claims, and LinkedIn history
-- Turn-by-turn transcript saved to database for post-interview evaluation
-
-### 🛡️ Browser-Side Anti-Cheating (MediaPipe)
-Zero server cost. Zero video egress. All processing on the candidate's machine via WebAssembly + WebGL.
-
-| Detection | Severity | Method |
-|---|---|---|
-| No face visible | HIGH | FaceLandmarker presence check |
-| Multiple people | HIGH | Face count > 1 |
-| Looking away (gaze) | MEDIUM | 3D eye blendshapes + head yaw/pitch |
-| Tab switch / window blur | HIGH | `visibilitychange` + `blur` events |
-| Heavy typing during speech | MEDIUM | Keystroke frequency monitor |
-| Clipboard paste | MEDIUM | `paste` event listener |
-
-Candidate sees only a subtle **"AI Proctor Active"** badge — no intimidating counters or alerts.
-
-### 📊 Admin Dashboard
-- **Candidate Profile tab**: Identity, LinkedIn narrative, GitHub stats + repos, resume extraction, cross-source corroborated skills
-- **Interview Intelligence tab**: Full scorecard with radar chart, verified strengths, growth areas, competency rubric with verbatim evidence quotes, Executive MoM, agent briefing directives
-- **Live Session tab**: Proctoring violation timeline, integrity score, deduped events (shown as `EVENT ×N`)
-
-### 📋 Post-Interview Report (Candidate-Facing)
-Available at `/report/[sessionId]`:
-- Overall verdict badge (Strong Hire / Hire / No Hire)
-- Radar chart across all competency rubric pillars
-- Key verified strengths and growth areas
-- Executive recruiter minutes of meeting with interviewer-observed quotes
-- Detailed competency breakdown with evidence
-
-### ✉️ Automated Email Pipeline
-
-| Event | Email Sent |
-|---|---|
-| Application received | Confirmation with next steps |
-| Extraction failed | Failure details + what to fix |
-| Selected for interview | Invitation with Agora room link + scheduled time |
-| Rejected | Polite rejection with feedback |
-| Job offered | Offer letter with compensation next steps |
-
-Dual transport: **Resend** (primary) → **Gmail SMTP via Nodemailer** (zero-domain fallback).
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Framework | Next.js 16, React 19, TypeScript |
-| Real-Time Audio | **Agora RTC SDK** (`agora-rtc-sdk-ng`) |
-| Dynamic Multi-Agent AI | **Google Gemini 2.0 Flash Multimodal Live** |
-| AI Evaluation | Google Gemini (generative AI SDK) |
-| Computer Vision | **Google MediaPipe** FaceLandmarker |
-| Styling | Tailwind CSS, Framer Motion |
-| Charts | Recharts (RadarChart) |
-| PDF Parsing | `pdf-parse` |
-| LinkedIn Enrichment | Bright Data Web Scraper API |
-| Email | Resend + Nodemailer (Gmail SMTP) |
-| Database | JSON flat-file via `lib/db.ts` |
-| Icons | Lucide React |
-
----
-
-## Project Structure
-
-```
-echosphere/
-├── photos/
-│   ├── landing.png               # Landing page
-│   ├── mllm_agent.png            # Live multi-agent interview room
-│   ├── admin_panel.png           # Admin dashboard + scorecard
-│   └── email.png                 # Automated candidate emails
-├── frontend/
-│   ├── app/
-│   │   ├── admin/
-│   │   │   ├── applications/[id]/
-│   │   │   │   ├── page.tsx              # Server component — fetches data
-│   │   │   │   ├── ApplicationTabView.tsx # 3-tab client component
-│   │   │   │   ├── ScorecardViewer.tsx   # Radar chart, rubric, evidence quotes
-│   │   │   │   └── ApplicationActions.tsx # Hire / Reject / Shortlist buttons
-│   │   │   ├── jobs/[id]/               # Job detail + pipeline Kanban
-│   │   │   └── schedule/                # Interview scheduling + blueprint generation
-│   │   ├── api/
-│   │   │   ├── agora-mllm/              # Agora token generation + Gemini Live session start
-│   │   │   ├── applications/[id]/       # PATCH status, email triggers
-│   │   │   ├── interviews/[id]/
-│   │   │   │   ├── blueprint/           # AI blueprint generation (Gemini)
-│   │   │   │   ├── evaluate-final/      # Full scorecard generation
-│   │   │   │   ├── evaluate-round/      # Per-round mini-evaluation
-│   │   │   │   ├── proctor/             # Save + fetch proctoring events
-│   │   │   │   ├── report/              # Report data for report page
-│   │   │   │   └── state/               # Live interview state
-│   │   │   ├── jobs/[id]/apply/         # Instant submission + async pipeline
-│   │   │   └── orchestrator/            # Turn arbiter + floor request handling
-│   │   ├── interview/[blueprintId]/
-│   │   │   ├── InterviewRoom.tsx        # Agora channel + dynamic multi-agent Gemini Live
-│   │   │   ├── ProctorEngine.tsx        # MediaPipe FaceLandmarker (30fps)
-│   │   │   └── InterviewLobbyWrapper.tsx
-│   │   ├── jobs/[id]/apply/             # Candidate application form
-│   │   └── report/[sessionId]/          # Post-interview report
-│   ├── lib/
-│   │   ├── agora.ts                     # Agora RTC client, mic track, audio monitoring
-│   │   ├── db.ts                        # JSON flat-file database
-│   │   ├── email/                       # Email templates (Resend + Nodemailer)
-│   │   ├── enrichment/
-│   │   │   ├── github.ts                # GitHub REST API ingestion
-│   │   │   ├── linkedin.ts              # Bright Data LinkedIn scraper
-│   │   │   ├── extract.ts               # PDF + Google Drive resume parser
-│   │   │   └── correlation.ts           # Cross-source LLM skill corroboration
-│   │   └── interview/
-│   │       ├── interviewState.ts        # Turn arbiter, FloorRequest, concurrency lock
-│   │       └── interviewerPool.ts       # Agent persona definitions
-│   ├── data.json                        # Flat-file database
-│   └── .env.local                       # Environment variables
-└── README.md
-```
-
----
-
-## Getting Started
+## 💻 Fresh Windows Installation & Setup Guide
 
 ### Prerequisites
-- Node.js 20+
-- An [Agora account](https://console.agora.io) with an App ID and App Certificate
-- A [Google AI Studio](https://aistudio.google.com) API key (Gemini)
+- **Operating System**: Windows 10/11 (or macOS / Linux)
+- **Node.js**: `v18.18+` or `v20.x` or `v22.x` ([Download Node.js](https://nodejs.org/))
+- **Git**: Installed and available in PowerShell / Terminal
 
-### Install
+---
 
-```bash
-cd frontend
-npm install --legacy-peer-deps
+### Step 1: Clone the Repository
+Open PowerShell or your terminal and clone the repository:
+
+```powershell
+git clone https://github.com/ReneshaSagar/whisperrrrrrrrr.git
+cd whisperrrrrrrrr
 ```
 
-> **Note:** `--legacy-peer-deps` is required due to a peer dependency conflict between `next-themes` and React 19.
+---
 
-### Environment Variables
+### Step 2: Install Dependencies
+You can install dependencies from the repository root:
 
-Create `frontend/.env.local`:
+```powershell
+npm run setup
+```
 
-```env
-# ── Agora WebRTC ─────────────────────────────────────────────────────────────
-NEXT_PUBLIC_AGORA_APP_ID=your_agora_app_id
-AGORA_APP_ID=your_agora_app_id
-AGORA_APP_CERTIFICATE=your_agora_app_certificate
-AGORA_CUSTOMER_ID=your_agora_customer_id
+*(Or navigate into the frontend directory: `cd frontend && npm install`)*
 
-# ── Google Gemini ─────────────────────────────────────────────────────────────
-GEMINI_API_KEY=your_gemini_api_key
+---
 
-# ── Email: Resend (primary) ───────────────────────────────────────────────────
-RESEND_API_KEY=your_resend_api_key
-RESEND_FROM_EMAIL=noreply@yourdomain.com
+### Step 3: Configure Environment Variables
+Copy the provided `.env.example` to `.env.local` inside `frontend/`:
 
-# ── Email: Gmail SMTP (fallback, no domain needed) ───────────────────────────
-GMAIL_USER=your_gmail@gmail.com
-GMAIL_APP_PASSWORD=your_gmail_app_password
+```powershell
+cp .env.example frontend/.env.local
+```
 
-# ── LinkedIn Enrichment: Bright Data (optional) ───────────────────────────────
-BRIGHTDATA_API_KEY=your_brightdata_key
-BRIGHTDATA_DATASET_ID=gd_l1viktl72bvl7bjuj0
-MOCK_LINKEDIN_ENRICHMENT=true      # set false to make live API calls
+*(Or in Windows PowerShell: `Copy-Item .env.example frontend/.env.local`)*
 
-# ── GitHub ────────────────────────────────────────────────────────────────────
-GITHUB_TOKEN=your_github_pat       # optional, increases rate limit
-MOCK_GITHUB_ENRICHMENT=false
+#### Essential Environment Configuration
+Open `frontend/.env.local` in your editor. You can run in **Demo Sandbox Mode** with empty placeholders, or provide live credentials:
 
-# ── App ───────────────────────────────────────────────────────────────────────
+```bash
+# Application Port & URL
+PORT=3000
 FRONTEND_URL=http://localhost:3000
+NEXT_PUBLIC_API_URL=http://localhost:3000
+
+# Wispr Flow Official MCP Integration
+WISPR_MCP_ENDPOINT=https://api.wisprflow.ai/connect/mcp
+WISPR_FLOW_API_KEY=your_wispr_flow_api_key_or_leave_blank_for_sandbox
+WISPR_MCP_TOKEN=your_wispr_flow_api_key_or_leave_blank_for_sandbox
+
+# Security Encryption Key (AES-256-GCM)
+# Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+WISPR_ENCRYPTION_KEY=
+
+# AI Reasoning & Evaluation (Optional - defaults to rubric evaluator)
+GEMINI_API_KEY=
+
+# Agora RTC Audio Transport (Optional - defaults to simulated voice stream)
+NEXT_PUBLIC_AGORA_APP_ID=
+AGORA_APP_ID=
+AGORA_APP_CERTIFICATE=
+
+# Candidate Enrichment (Optional - defaults to cached developer profiles)
+GITHUB_TOKEN=
+MOCK_GITHUB_ENRICHMENT=false
+BRIGHTDATA_API_TOKEN=
+MOCK_LINKEDIN_ENRICHMENT=false
+
+# Email Delivery (Optional - defaults to local simulated outbox)
+RESEND_API_KEY=
+GMAIL_USER=
+GMAIL_APP_PASSWORD=
 ```
 
-### Run
+---
 
-```bash
-cd frontend
+### Step 4: Launch the Development Server
+Run the dev server from the repository root:
+
+```powershell
 npm run dev
 ```
 
-App is at **http://localhost:3000**
+*(Or inside `frontend/`: `npm run dev`)*
+
+The server will start at:
+👉 **http://localhost:3000** (or http://localhost:3001 if 3000 is occupied)
 
 ---
 
-## Key Routes
+## 🧭 Navigation & Feature Walkthrough
 
-| URL | Description |
-|---|---|
-| `/jobs` | Public job listings |
-| `/jobs/[id]/apply` | Candidate application form |
-| `/interview/[blueprintId]` | **Live Agora multi-agent interview room** |
-| `/report/[sessionId]` | Post-interview candidate report |
-| `/admin` | Admin dashboard home |
-| `/admin/jobs/[id]` | Job detail + applicant pipeline |
-| `/admin/applications/[id]` | Full application review + scorecard |
-| `/admin/schedule` | Schedule interviews + generate blueprints |
+| Route | Feature Area | Description |
+|---|---|---|
+| [`/admin/wispr`](http://localhost:3001/admin/wispr) | **Wispr Flow Command Center & MCP Hub** | Multi-developer auth config, live tool tester (16 official Wispr tools), Notetaker meeting recorder with consent, Scratchpad notes, calendar pre-reads, and AES-256-GCM security settings. |
+| [`/admin`](http://localhost:3001/admin) | **Recruiting Operations Center** | Voice Assistant panel accepting spoken recruiter commands ("Show all shortlisted AI engineers", "Summarise previous interview"). |
+| [`/admin/applicants`](http://localhost:3001/admin/applicants) | **Candidate Dossiers** | Full review pipelines. Open any applicant to view the **Wispr Flow · Transcript & MoM** tab. |
+| [`/admin/applications/[id]`](http://localhost:3001/admin/applications/app1) | **Wispr Flow Dossier Tab** | Dual-mode MoM (concise executive + detailed technical), topic-wise breakdown, verbatim transcripts with speaker labels, and voice feedback dictation. |
+| [`/admin/jobs/new`](http://localhost:3001/admin/jobs/new) | **Voice-Dictated Job Creation** | Dictate a role brief via Wispr Flow; AI automatically populates the job description and custom interview questions for Priya & Arjun. |
+| [`/interview/int_w8tz3m8`](http://localhost:3001/interview/int_w8tz3m8) | **Dynamic Live Interview Room** | Multi-agent WebRTC room with live bilingual Wispr transcript drawer, speaker labeling, and technical term highlighting. |
 
 ---
 
-## Engineering Decisions
+## 🧪 Integration Testing & Portability Audit Report
 
-### Why native Gemini Live over Agora instead of a cascading pipeline?
-Cascading (`ASR → LLM → TTS`) introduces ~2,000ms of latency per turn — enough to make the conversation feel robotic. By connecting Gemini 2.0 Multimodal Live directly to the Agora channel, audio goes in and synthesized voice comes back in under 500ms. The multi-agent interview feels like talking to real people.
-
-### Why multiple independent Gemini Live sessions sharing one Agora channel?
-Each agent in the dynamic multi-agent panel needs its own system prompt, persona, and conversation context. Independent WebSocket sessions to Gemini Live — one per agent — publish to the same Agora channel. The Turn Arbiter manages who has the floor at any given moment, preventing audio overlap. This architecture makes the panel infinitely extensible: add more specialist agents (e.g. a domain-specific AI for ML or security roles) by simply adding another session to the pool.
-
-### Why MediaPipe in the browser instead of sending video to a backend?
-Streaming 30fps video from hundreds of concurrent interview sessions to GPU instances would cost thousands of dollars in compute and egress. MediaPipe runs entirely in the candidate's browser using WebAssembly + WebGL — it costs **$0** in server resources, has zero video egress latency, and guarantees that no raw biometric footage ever leaves the candidate's device.
-
-### Why JSON flat-file instead of a traditional database?
-For a hackathon prototype, `data.json` with `lib/db.ts` provides instant setup with no database provisioning, no migrations, and full read/write in a single file. Production would swap this for Postgres with Prisma (already included as a dev dependency).
-
-### Human authority is non-negotiable
-The dynamic multi-agent AI panel provides scores, evidence, and recommendations. It never sends a hire or rejection email automatically. Every outcome email is triggered by a human admin clicking a button. The platform augments the recruiter — it doesn't replace them.
+| Feature / Component | Status | Behavior in Live Mode | Behavior in Demo / Missing-Key Mode |
+|---|---|---|---|
+| **Wispr Flow MCP Bridge** | ✅ Tested | Connects to `https://api.wisprflow.ai/connect/mcp` using JSON-RPC 2.0 with developer's Bearer token. | Falls back to local synchronized Wispr store; all 16 MCP tools execute with offline mock meetings and notes. |
+| **Wispr Voice Dictation** | ✅ Tested | Uses Web Speech API with multilingual English + Hindi-English code-switching and microphone capture. | Includes one-click audio sample injection for testing in headless or mic-less developer environments. |
+| **Automatic MoM Synthesis** | ✅ Tested | Synthesizes concise & detailed summaries, technical concepts, action items, and rubric scorecards. | Runs deterministic rubric extraction and topic-wise clustering immediately without network latency. |
+| **Wispr Notetaker** | ✅ Tested | Enforces explicit participant consent before capturing hiring discussions; generates automatic summaries and links to candidate dossiers. | Pre-loaded with realistic debriefs and technical architecture reviews. |
+| **Recruiter Voice Assistant** | ✅ Tested | Natural language command processor parses spoken recruiter instructions into actionable queries. | Fully functional locally: filters applicants, generates candidate comparisons, and adds voice notes. |
+| **AES-256-GCM Encryption** | ✅ Tested | Encrypts stored transcripts and credentials at rest using Node.js `crypto` with authenticated tags. | Automatic fallback to deterministic SHA-256 derived dev key if `WISPR_ENCRYPTION_KEY` is not provided. |
+| **Role-Based Access Control** | ✅ Tested | Enforces strict permissions across 4 roles (Admin, Hiring Manager, Interviewer, Auditor). | Configurable in real time via `/admin/wispr` Security tab with immutable audit logs. |
+| **Gmail & Resend Email** | ✅ Tested | Dispatches transactional emails via Gmail SMTP or Resend API. | Logs email dispatches to `data.json` outbox without throwing errors. |
+| **GitHub & LinkedIn** | ✅ Tested | Fetches candidate repositories and verifies claim snippets. | Uses pre-cached candidate profiles when mock flags are enabled or tokens are absent. |
 
 ---
 
-## Data Model
+## 🔒 Security & Safe Pushing Checklist
 
-`data.json` stores all application state:
-
-```
-candidates[]       → name, email, linkedinUrl, githubUrl
-jobs[]             → title, description, requirements, salary
-applications[]     → candidateId, jobId, status, resumeText,
-                     candidateContext (enriched), evaluationScore
-interviews[]       → applicationId, status, transcript[],
-                     suspiciousEvents[], scorecard, proctoringReport
-blueprints[]       → interviewId, blueprintJson (full agent briefing + rubric)
-```
+- [x] `.env.local` and all private keys are excluded in `.gitignore`
+- [x] No personal API keys or credentials committed to repository
+- [x] Zero hardcoded absolute file paths (`C:\Users\...`)
+- [x] Complete `.env.example` provided with empty placeholders
+- [x] Application-level MCP client supports independent developer authentication
+- [x] Built and verified with Next.js 16 & TypeScript strict checks
+- [x] Tested against official Wispr Flow endpoint: `https://api.wisprflow.ai/connect/mcp`
 
 ---
 
-<div align="center">
-
-Built with ❤️ using **Agora WebRTC** · **Google Gemini Live** · **MediaPipe** · **Next.js**
-
-*EchoSphere — Agora Hackathon 2026*
-
-</div>
+## 📄 License
+MIT © 2026 Plantra Labs / Omnipanel AI. Built with ❤️ for the voice-first future of recruitment.

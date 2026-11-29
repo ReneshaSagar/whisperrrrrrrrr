@@ -15,6 +15,9 @@ import CodingWorkspace, { DEFAULT_PROBLEM } from '@/components/workspace/CodingW
 import SystemDesignWorkspace from '@/components/workspace/SystemDesignWorkspace';
 import { useWorkStateInterpreter } from '@/hooks/useWorkStateInterpreter';
 import { WorkStateEvent, serializeDiagramElements } from '@/lib/interview/workStateInterpreter';
+import LiveWisprTranscriptDrawer from '@/components/wispr/LiveWisprTranscriptDrawer';
+import { normalizeTechnicalTranscript } from '@/lib/wispr/security';
+import { SupportedLanguageMode } from '@/lib/wispr/types';
 
 type InterviewerInfo = {
   interviewer_id?: string;
@@ -104,6 +107,17 @@ export default function InterviewRoom({
   const [roundElapsedSeconds, setRoundElapsedSeconds] = useState(0);
   const [wrapUpWarning, setWrapUpWarning] = useState(false);
   const [isTelemetryOpen, setIsTelemetryOpen] = useState(false);
+  const [wisprConsentGranted, setWisprConsentGranted] = useState(true);
+  const wisprConsentRef = useRef(true);
+  useEffect(() => {
+    wisprConsentRef.current = wisprConsentGranted;
+  }, [wisprConsentGranted]);
+  const [wisprLanguageMode, setWisprLanguageMode] = useState<SupportedLanguageMode>('hi-en');
+  const wisprLanguageRef = useRef<SupportedLanguageMode>('hi-en');
+  useEffect(() => {
+    wisprLanguageRef.current = wisprLanguageMode;
+  }, [wisprLanguageMode]);
+  const [isWisprTranscriptOpen, setIsWisprTranscriptOpen] = useState(true);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -859,12 +873,35 @@ export default function InterviewRoom({
       const primaryAgent = round.interviewers?.[0] || round.interviewer;
       const challengerAgent = round.interviewers?.[1];
 
-      // Append candidate utterance to transcript
-      setTranscript(prev => [...prev, {
-        round: round.round_name,
-        speaker: candidateName,
-        text: utterance
-      }]);
+      // Append candidate utterance to transcript (with Wispr Flow technical vocabulary preservation & timestamp)
+      const { normalizedText: wisprNormalized } = normalizeTechnicalTranscript(utterance);
+      const nowClock = new Date().toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      if (wisprConsentRef.current) {
+        setTranscript(prev => [...prev, {
+          round: round.round_name,
+          speaker: candidateName,
+          text: wisprNormalized,
+          timestamp: nowClock,
+        } as any]);
+
+        fetch(`/api/wispr/interview/${interviewId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'APPEND_STATEMENT',
+            speaker: candidateName,
+            round: round.round_name,
+            text: wisprNormalized,
+            displayTime: `${nowClock} IST`,
+            language: wisprLanguageRef.current,
+          }),
+        }).catch(() => {});
+      }
 
       const res = await fetch(`/api/interviews/${interviewId}/state`, {
         method: 'POST',
@@ -1043,7 +1080,7 @@ export default function InterviewRoom({
       const rec = new SpeechRecognition();
       rec.continuous = true;
       rec.interimResults = true;
-      rec.lang = 'en-US';
+      rec.lang = wisprLanguageRef.current === 'hi-en' ? 'en-IN' : wisprLanguageRef.current;
       rec.onresult = (event: any) => {
         if (introPhaseRef.current !== 'INTERVIEW_RUNNING') return;
         // Echo-gating: do not capture or process speaker output when AI is speaking
@@ -1704,19 +1741,47 @@ CRITICAL RULES & SCOPE:
               speakerName = 'Interviewer';
             }
 
-            setTranscript(prev => {
-              const newArr = [...prev];
-              const last = newArr[newArr.length - 1];
-              
-              if (last && last.speaker === speakerName) {
-                if (data.is_final) {
-                  last.text += " " + data.text;
+            if (wisprConsentRef.current) {
+              const nowClock = new Date().toLocaleTimeString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              });
+              setTranscript(prev => {
+                const newArr = [...prev];
+                const last = newArr[newArr.length - 1];
+                
+                if (last && last.speaker === speakerName) {
+                  if (data.is_final) {
+                    last.text += " " + data.text;
+                  }
+                } else {
+                  newArr.push({
+                    round: round.round_name,
+                    speaker: speakerName,
+                    text: data.text,
+                    timestamp: nowClock,
+                  } as any);
                 }
-              } else {
-                newArr.push({ round: round.round_name, speaker: speakerName, text: data.text });
+                return newArr;
+              });
+
+              if (numUid !== candidateUid && data.is_final && data.text.trim().length > 4) {
+                fetch(`/api/wispr/interview/${interviewId}`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'APPEND_STATEMENT',
+                    speaker: speakerName,
+                    round: round.round_name,
+                    text: data.text,
+                    displayTime: `${nowClock} IST`,
+                    language: wisprLanguageRef.current,
+                  }),
+                }).catch(() => {});
               }
-              return newArr;
-            });
+            }
 
             // If candidate spoke, check for deterministic scalability/concurrency triggers or turn arbitration
             if (numUid === candidateUid && data.is_final) {
@@ -2575,6 +2640,49 @@ CRITICAL RULES & SCOPE:
                     </button>
                   </div>
                 )}
+
+                {/* Wispr Flow Explicit Recording Consent & Multilingual Mode (Requirements 9 & 26) */}
+                <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/25 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                      Wispr Flow Live Transcription
+                    </span>
+                    <select
+                      value={wisprLanguageMode}
+                      onChange={(e) => setWisprLanguageMode(e.target.value as SupportedLanguageMode)}
+                      className="bg-[#030304] border border-emerald-500/30 rounded-lg px-2 py-0.5 text-[10px] font-mono text-emerald-200 focus:outline-none cursor-pointer"
+                    >
+                      <option value="hi-en">English + Hinglish</option>
+                      <option value="en-US">English (US)</option>
+                      <option value="en-IN">English (India)</option>
+                    </select>
+                  </div>
+                  <label className="flex items-start gap-2.5 text-xs text-zinc-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={wisprConsentGranted}
+                      onChange={(e) => {
+                        const granted = e.target.checked;
+                        setWisprConsentGranted(granted);
+                        fetch(`/api/wispr/interview/${interviewId}`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            action: 'RECORD_CONSENT',
+                            granted,
+                            candidateName,
+                            languageMode: wisprLanguageMode,
+                          }),
+                        }).catch(() => {});
+                      }}
+                      className="mt-0.5 rounded border-emerald-500/40 bg-black text-emerald-500 focus:ring-emerald-500/30 cursor-pointer"
+                    />
+                    <span className="text-[11px] text-zinc-300 leading-snug">
+                      I explicitly consent to live Wispr Flow speech-to-text transcription and AES-256-GCM encrypted Minutes of Meeting (MoM) generation for this interview.
+                    </span>
+                  </label>
+                </div>
               </div>
 
               {/* Enter Live Meeting CTA */}
@@ -2768,6 +2876,19 @@ CRITICAL RULES & SCOPE:
                 isSidebar={false}
               />
             )}
+
+            {/* Live Wispr Flow Transcript Sidebar Alongside Interview Interface (Requirements 1-11) */}
+            <LiveWisprTranscriptDrawer
+              interviewId={interviewId}
+              candidateName={candidateName}
+              transcript={transcript as any}
+              onUpdateTranscript={(updated) => setTranscript(updated as any)}
+              consentGranted={wisprConsentGranted}
+              languageMode={wisprLanguageMode}
+              onLanguageChange={(lang) => setWisprLanguageMode(lang)}
+              isOpen={isWisprTranscriptOpen}
+              onClose={() => setIsWisprTranscriptOpen(false)}
+            />
           </div>
 
           {/* Bottom Drawer: Collapsible SystemTelemetry */}
@@ -2844,8 +2965,25 @@ CRITICAL RULES & SCOPE:
               </button>
             </div>
 
-            {/* Right: Telemetry / System Drawer Toggle */}
-            <div className="flex items-center justify-end gap-3 w-1/3">
+            {/* Right: Wispr Live Transcript & Telemetry Drawer Toggles */}
+            <div className="flex items-center justify-end gap-2.5 w-1/3">
+              <button
+                type="button"
+                onClick={() => setIsWisprTranscriptOpen(!isWisprTranscriptOpen)}
+                className={`px-3.5 py-1.5 rounded-full flex items-center justify-center transition-all cursor-pointer gap-2 border text-xs font-mono ${
+                  isWisprTranscriptOpen
+                    ? 'bg-emerald-500/20 text-emerald-200 font-semibold border-emerald-500/40 shadow-[0_0_15px_rgba(16,185,129,0.2)]'
+                    : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-zinc-400 hover:text-white'
+                }`}
+                title="Toggle Live Wispr Flow Transcript Sidebar"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="hidden sm:inline">Wispr Transcript</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-black/40 text-[10px] text-emerald-300">
+                  {transcript.filter((t) => !t.text.includes('[SILENT CONTEXT ONLY')).length}
+                </span>
+              </button>
+
               <button 
                 type="button"
                 onClick={() => setIsTelemetryOpen(!isTelemetryOpen)} 

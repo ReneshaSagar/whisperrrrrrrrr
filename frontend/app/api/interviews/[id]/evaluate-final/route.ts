@@ -6,6 +6,13 @@ import {
   calculateFinalAggregateScore,
   FinalScoreAggregation
 } from '@/lib/interview/scoringConfig';
+import {
+  buildWisprTranscriptStatements,
+  generateWisprMoM,
+  generateWisprInterviewIntelligence,
+} from '@/lib/wispr/intelligenceEngine';
+import { encryptWisprData } from '@/lib/wispr/security';
+import { appendWisprAuditLog } from '@/lib/wispr/store';
 
 /**
  * Heuristically analyzes candidate responses from full multi-round transcript.
@@ -472,6 +479,61 @@ Generate the JSON Scorecard.`;
     interview.status = 'COMPLETED';
     (interview as any).completedAt = new Date().toISOString();
 
+    // ── Wispr Flow Post-Interview Pipeline: Final Refined Transcript + Automatic MoM + Interview Intelligence ──
+    try {
+      const refinedStatements = buildWisprTranscriptStatements(
+        transcript,
+        interview.scheduledAt,
+        true
+      );
+      (interview as any).wisprStatements = refinedStatements;
+      (interview as any).wisprIsRefined = true;
+      (interview as any).wisprRefinedAt = new Date().toISOString();
+      (interview as any).wisprEncryptedTranscript = encryptWisprData(JSON.stringify(refinedStatements));
+      (interview as any).wisprEncryptedAt = new Date().toISOString();
+
+      const autoMoM = generateWisprMoM({
+        interviewId: interview.id,
+        applicationId: application?.id || interview.applicationId,
+        candidateId: candidate?.id,
+        candidateName: candidate?.name || 'Candidate',
+        jobTitle: job?.title || 'Senior Software Engineer',
+        statements: refinedStatements,
+        scorecard,
+      });
+
+      const autoIntelligence = generateWisprInterviewIntelligence({
+        interviewId: interview.id,
+        applicationId: application?.id || interview.applicationId,
+        candidateName: candidate?.name || 'Candidate',
+        jobTitle: job?.title || 'Senior Software Engineer',
+        statements: refinedStatements,
+        mom: autoMoM,
+        scorecard,
+      });
+
+      (interview as any).wisprMoM = autoMoM;
+      (interview as any).wisprIntelligence = autoIntelligence;
+
+      if (application) {
+        (application as any).wisprMoM = autoMoM;
+        (application as any).wisprIntelligence = autoIntelligence;
+      }
+
+      appendWisprAuditLog(db as any, {
+        actorName: 'Wispr Flow Automated Pipeline',
+        actorRole: 'LEAD_RECRUITER_ADMIN',
+        accountBoundary: 'RECRUITER_ACCOUNT',
+        action: 'MOM_GENERATED',
+        resourceType: 'INTERVIEW',
+        resourceId: interview.id,
+        details: `Automatically refined transcript (${refinedStatements.length} statements), generated Minutes of Meeting (MoM), and synthesized Topic-Wise Interview Intelligence for ${candidate?.name || 'Candidate'}.`,
+        encryptedAtRest: true,
+      });
+    } catch (wisprErr) {
+      console.warn('[evaluate-final] Wispr auto-MoM warning:', wisprErr);
+    }
+
     // Update application pipeline record
     if (application) {
       const rec = scorecard.overall_recommendation || 'Hire';
@@ -485,7 +547,12 @@ Generate the JSON Scorecard.`;
     }
 
     saveDb(db);
-    return NextResponse.json({ success: true, scorecard });
+    return NextResponse.json({
+      success: true,
+      scorecard,
+      wisprMoM: (interview as any).wisprMoM || null,
+      wisprIntelligence: (interview as any).wisprIntelligence || null,
+    });
   } catch (error: any) {
     console.error('Final Evaluation error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });

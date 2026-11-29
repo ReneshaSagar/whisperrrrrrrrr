@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { User, Brain, Shield } from 'lucide-react';
+import { User, Brain, Shield, Sparkles } from 'lucide-react';
 import ProfileTab from './tabs/ProfileTab';
 import IntelligenceTab from './tabs/IntelligenceTab';
 import LiveSessionTab from './tabs/LiveSessionTab';
+import WisprFlowTab from './tabs/WisprFlowTab';
 
 interface SuspiciousEvent {
   timestamp: string;
@@ -41,7 +42,7 @@ function deduplicateEvents(events: SuspiciousEvent[]) {
 export default function ApplicationTabView({
   application, candidate, candidateContext, job, interview, blueprint, parsedBlueprint, hasSuspiciousEvents
 }: ApplicationTabViewProps) {
-  const [activeTab, setActiveTab] = useState<'profile' | 'intelligence' | 'session'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'intelligence' | 'wispr' | 'session'>('profile');
 
   const suspiciousEvents: SuspiciousEvent[] = interview?.suspiciousEvents || [];
   const dedupedEvents = deduplicateEvents(suspiciousEvents);
@@ -50,6 +51,7 @@ export default function ApplicationTabView({
   const tabs = [
     { id: 'profile', label: 'Candidate Profile', icon: User, color: 'cyan' },
     { id: 'intelligence', label: 'Interview Intelligence', icon: Brain, color: 'purple' },
+    { id: 'wispr', label: 'Wispr Flow · Transcript & MoM', icon: Sparkles, color: 'emerald' },
     ...(interview ? [{ id: 'session', label: 'Live Session', icon: Shield, color: 'rose' }] : []),
   ] as const;
 
@@ -62,6 +64,7 @@ export default function ApplicationTabView({
           const activeClasses = {
             cyan: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
             purple: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+            emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.15)]',
             rose: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
           }[color];
           return (
@@ -98,6 +101,15 @@ export default function ApplicationTabView({
           blueprint={blueprint}
           parsedBlueprint={parsedBlueprint}
           candidateName={candidate?.name || 'Candidate'}
+        />
+      )}
+
+      {activeTab === 'wispr' && (
+        <WisprFlowTab
+          application={application}
+          candidate={candidate}
+          job={job}
+          interview={interview}
         />
       )}
 

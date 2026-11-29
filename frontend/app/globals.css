@@ -24,6 +24,16 @@
   --border-hover: rgba(255, 255, 255, 0.18);
 }
 
+/* Light mode invert trick (keeps exact same CSS logic) */
+html.light {
+  filter: invert(1) hue-rotate(180deg);
+}
+html.light img,
+html.light video,
+html.light canvas {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 /* ── Base ────────────────────────────────────────────────────────── */
 html {
   scroll-behavior: smooth;

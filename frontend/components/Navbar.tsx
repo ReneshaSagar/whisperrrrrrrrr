@@ -2,10 +2,19 @@
 
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, Sparkles, Radio } from 'lucide-react';
+import { ArrowRight, Sparkles, Radio, Sun, Moon } from 'lucide-react';
+import { useTheme } from 'next-themes';
+import { useEffect, useState } from 'react';
 
 export default function Navbar() {
   const pathname = usePathname();
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const isAppRoute = pathname?.startsWith('/admin') || pathname?.startsWith('/interview') || pathname?.startsWith('/report') || pathname?.startsWith('/setup');
 
   if (isAppRoute) return null;
@@ -44,7 +53,15 @@ export default function Navbar() {
 
       {/* Right: Get Started / Live CTA Pill */}
       <div className="pointer-events-auto flex items-center gap-3">
-
+        {mounted && (
+          <button
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors flex items-center justify-center"
+            title="Toggle theme"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        )}
         <Link
           href="/company"
           className="group px-5 py-2 rounded-full bg-white text-black text-xs font-semibold hover:bg-zinc-200 transition-all shadow-[0_0_25px_rgba(255,255,255,0.2)] flex items-center gap-1.5"
