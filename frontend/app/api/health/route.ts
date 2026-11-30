@@ -46,6 +46,8 @@ export async function GET(req: NextRequest) {
         },
         wisprMcp: {
           status: wisprConn.status,
+          authenticated: wisprConn.authenticated,
+          accountDisplayLabel: wisprConn.accountDisplayLabel,
           endpoint: wisprConn.mcpEndpoint,
           oauthMode: envReport.wisprOAuthMode,
           discoveredToolCount: wisprConn.discoveredToolCount,

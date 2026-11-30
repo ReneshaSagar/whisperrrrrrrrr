@@ -29,7 +29,8 @@ export function normalizeMcpCallToolResult<T = any>(result: CallToolResult): Nor
   }
 
   const rawText = textBlocks.join('\n').trim();
-  const { sanitized: sanitizedText, injectionAttemptDetected } = sanitizeUntrustedMcpContent(rawText, 16000);
+  // Preserve up to Wispr's max single-chunk payload size (40k chars + JSON envelope)
+  const { sanitized: sanitizedText, injectionAttemptDetected } = sanitizeUntrustedMcpContent(rawText, 48000);
 
   let structuredData: T | null = null;
   if (result.structuredContent !== undefined) {
@@ -54,7 +55,7 @@ export function normalizeMcpCallToolResult<T = any>(result: CallToolResult): Nor
 
 function sanitizeObjectRecursively<T>(value: T): T {
   if (typeof value === 'string') {
-    return sanitizeUntrustedMcpContent(value, 16000).sanitized as unknown as T;
+    return sanitizeUntrustedMcpContent(value, 48000).sanitized as unknown as T;
   }
   if (Array.isArray(value)) {
     return value.map((item) => sanitizeObjectRecursively(item)) as unknown as T;

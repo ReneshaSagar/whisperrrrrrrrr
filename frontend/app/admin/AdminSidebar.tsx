@@ -28,7 +28,7 @@ export default function AdminSidebar({
   const [wisprStatus, setWisprStatus] = useState<string>('CHECKING...');
 
   useEffect(() => {
-    fetch('/api/wispr/oauth/status')
+    fetch('/api/wispr/oauth/status', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (d?.ok && d.connection?.status) {

@@ -10,6 +10,7 @@ import { redactSecrets } from '@/lib/security/crypto';
 import {
   DEFAULT_WISPR_MCP_ENDPOINT,
   PersistentWisprOAuthProvider,
+  extractVerifiedIdentityFromTokens,
   getOrCreateWisprConnectionRecord,
   resolveWisprRedirectUri,
   updateWisprConnectionState,
@@ -103,7 +104,9 @@ export async function connectAndDiscoverWisprMcp(params: {
     };
   }
 
-  updateWisprConnectionState(params.organizationId, params.userId, { status: 'CONNECTING' });
+  if (record.status !== 'CONNECTED') {
+    updateWisprConnectionState(params.organizationId, params.userId, { status: 'CONNECTING' });
+  }
 
   const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
     authProvider: provider,
@@ -128,9 +131,13 @@ export async function connectAndDiscoverWisprMcp(params: {
     const listRes = await client.listTools(undefined, { cacheMode: 'refresh' });
     const discoveredTools = buildToolRegistryFromServerTools(listRes.tools || []);
     const now = new Date().toISOString();
+    const latestTokens = (await provider.tokens()) as any;
+    const derivedIdentity =
+      record.accountIdentity || extractVerifiedIdentityFromTokens(latestTokens);
 
     updateWisprConnectionState(params.organizationId, params.userId, {
       status: 'CONNECTED',
+      ...(derivedIdentity ? { accountIdentity: derivedIdentity } : {}),
       discoveredTools,
       lastConnectedAt: now,
       lastSyncedAt: now,

@@ -55,7 +55,11 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok) {
-      return NextResponse.json(result, { status: 403 });
+      const status =
+        result.wisprStatus?.state === 'ERROR' && result.error?.toLowerCase().includes('denied')
+          ? 403
+          : 422;
+      return NextResponse.json(result, { status });
     }
 
     return NextResponse.json(result);

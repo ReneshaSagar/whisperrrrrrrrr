@@ -58,14 +58,15 @@ export default function ScheduleClient({
     const dates = `${formatGCalDate(startTime)}/${formatGCalDate(endTime)}`;
 
     const title = encodeURIComponent(`Plantra Labs AI Interview: ${item.candidate.name} (${item.job.title})`);
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002';
     const details = encodeURIComponent(
       `Candidate: ${item.candidate.name} (${item.candidate.email})\n` +
       `Role: ${item.job.title}\n` +
-      `Interview Room: http://localhost:3000/interview/${item.blueprint?.id || ''}\n` +
-      `ATS Profile: http://localhost:3000/admin/applications/${item.applicationId}\n\n` +
+      `Interview Room: ${origin}/interview/${item.blueprint?.id || ''}\n` +
+      `ATS Profile: ${origin}/admin/applications/${item.applicationId}\n\n` +
       `Powered by OmniPanel for Plantra Labs.`
     );
-    const location = encodeURIComponent(`Plantra Labs Virtual Voice Room (http://localhost:3000/interview/${item.blueprint?.id || ''})`);
+    const location = encodeURIComponent(`Plantra Labs Virtual Voice Room (${origin}/interview/${item.blueprint?.id || ''})`);
 
     return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${dates}&details=${details}&location=${location}`;
   };
@@ -76,6 +77,7 @@ export default function ScheduleClient({
     const endTime = new Date(startTime.getTime() + 45 * 60 * 1000);
     const formatIcsDate = (d: Date) => d.toISOString().replace(/-|:|\.\d+/g, '');
 
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3002';
     const icsContent = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
@@ -86,7 +88,7 @@ export default function ScheduleClient({
       `DTSTART:${formatIcsDate(startTime)}`,
       `DTEND:${formatIcsDate(endTime)}`,
       `SUMMARY:Plantra Labs AI Interview: ${item.candidate.name} - ${item.job.title}`,
-      `DESCRIPTION:Candidate: ${item.candidate.name}\\nRole: ${item.job.title}\\nRoom: http://localhost:3000/interview/${item.blueprint?.id || ''}`,
+      `DESCRIPTION:Candidate: ${item.candidate.name}\\nRole: ${item.job.title}\\nRoom: ${origin}/interview/${item.blueprint?.id || ''}`,
       `LOCATION:Plantra Labs Virtual Room`,
       'STATUS:CONFIRMED',
       'END:VEVENT',

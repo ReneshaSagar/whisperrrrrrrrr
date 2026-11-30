@@ -6,18 +6,78 @@ import {
   OAuthError,
 } from '@modelcontextprotocol/client';
 import { getDb, saveDb, recordIntegrationHealth } from '@/lib/db';
-import { decryptSensitiveJson, redactSecrets } from '@/lib/security/crypto';
+import { redactSecrets } from '@/lib/security/crypto';
 import { appendWisprAuditLog } from './store';
 import {
   DEFAULT_WISPR_MCP_ENDPOINT,
   PersistentWisprOAuthProvider,
+  extractStoredTokensFromRecord,
+  extractVerifiedIdentityFromTokens,
   findConnectionByOAuthState,
   getOrCreateWisprConnectionRecord,
+  isStoredAccessTokenExpiredWithoutRefresh,
   resolveWisprRedirectUri,
   updateWisprConnectionState,
 } from './oauthManager';
 import { connectAndDiscoverWisprMcp } from './connectionManager';
 import { WisprConnectionSummary } from './types';
+
+/**
+ * Resolves a verified human-readable Wispr account identity from JWT claims or OIDC userinfo.
+ * Never fabricates an email or username; returns undefined if Wispr does not expose identity.
+ */
+export async function resolveWisprAccountIdentity(params: {
+  endpoint: string;
+  tokens?: { access_token?: string; id_token?: string; issuer?: string } | null;
+  issuer?: string;
+}): Promise<string | undefined> {
+  const fromJwt = extractVerifiedIdentityFromTokens(params.tokens);
+  if (fromJwt) return fromJwt;
+
+  if (!params.tokens?.access_token) return undefined;
+
+  try {
+    const serverInfo = await discoverOAuthServerInfo(new URL(params.endpoint));
+    let userinfoUrl = (serverInfo.authorizationServerMetadata as any)?.userinfo_endpoint as
+      | string
+      | undefined;
+
+    if (!userinfoUrl) {
+      const asBase = (
+        params.issuer ||
+        params.tokens.issuer ||
+        serverInfo.authorizationServerUrl ||
+        ''
+      ).replace(/\/+$/, '');
+      if (asBase) {
+        const oidcRes = await fetch(`${asBase}/.well-known/openid-configuration`);
+        if (oidcRes.ok) {
+          const oidcMeta = await oidcRes.json();
+          userinfoUrl = oidcMeta?.userinfo_endpoint;
+        }
+      }
+    }
+
+    if (userinfoUrl) {
+      const uiRes = await fetch(userinfoUrl, {
+        headers: { Authorization: `Bearer ${params.tokens.access_token}` },
+      });
+      if (uiRes.ok) {
+        const ui = await uiRes.json();
+        const candidate =
+          (typeof ui.email === 'string' && ui.email.trim()) ||
+          (typeof ui.name === 'string' && ui.name.trim()) ||
+          (typeof ui.preferred_username === 'string' && ui.preferred_username.trim()) ||
+          '';
+        if (candidate) return candidate;
+      }
+    }
+  } catch {
+    // Account identity is strictly optional; only populate when genuinely returned
+  }
+
+  return undefined;
+}
 
 /**
  * Initiates the genuine OAuth 2.1 + PKCE + Dynamic Client Registration authorization flow
@@ -50,7 +110,7 @@ export async function initiateWisprOAuthFlow(params: {
     // Force a clean authorization redirect when initiating Connect / Reconnect
     const result = await auth(provider, {
       serverUrl: new URL(endpoint),
-      scope: 'openid offline_access',
+      scope: 'openid profile email offline_access',
       forceReauthorization: true,
     });
 
@@ -186,24 +246,13 @@ export async function completeWisprOAuthCallback(params: {
     await transport.finishAuth(params.searchParams);
     callbackProvider.clearPendingState();
 
-    // Verify we can fetch user identity from OIDC userinfo if supported (optional)
-    let accountIdentity: string | undefined;
-    try {
-      const tokens = await callbackProvider.tokens();
-      const serverInfo = await discoverOAuthServerInfo(new URL(endpoint));
-      const userinfoUrl = (serverInfo.authorizationServerMetadata as any)?.userinfo_endpoint;
-      if (userinfoUrl && tokens?.access_token) {
-        const uiRes = await fetch(userinfoUrl, {
-          headers: { Authorization: `Bearer ${tokens.access_token}` },
-        });
-        if (uiRes.ok) {
-          const ui = await uiRes.json();
-          accountIdentity = ui.email || ui.name || ui.sub || undefined;
-        }
-      }
-    } catch {
-      // Account identity is strictly optional; only populate when genuinely returned
-    }
+    // Verify user identity from JWT claims or OIDC userinfo endpoint if exposed by Wispr
+    const tokens = await callbackProvider.tokens();
+    const accountIdentity = await resolveWisprAccountIdentity({
+      endpoint,
+      tokens: tokens as any,
+      issuer: (tokens as any)?.issuer || matchedConnection.issuer,
+    });
 
     if (accountIdentity) {
       updateWisprConnectionState(organizationId, userId, { accountIdentity });
@@ -362,21 +411,46 @@ export function getWisprConnectionSummary(
 ): WisprConnectionSummary {
   const conn = getOrCreateWisprConnectionRecord(organizationId, userId);
   const tools = conn.discoveredTools || [];
-  const hasStoredTokens = Boolean(decryptSensitiveJson(conn.encryptedTokens));
+  const storedTokens = extractStoredTokensFromRecord(conn);
+  const hasStoredTokens = Boolean(storedTokens?.access_token);
 
-  // Never show CONNECTED unless tokens are genuinely persisted and verified
+  // Never show CONNECTED unless tokens are genuinely persisted and not definitively expired.
+  // Recover transient CONNECTING state cleanly if valid tokens and prior connection exist.
   let effectiveStatus = conn.status;
   if (effectiveStatus === 'CONNECTED' && !hasStoredTokens) {
     effectiveStatus = 'NOT_CONNECTED';
+  } else if (
+    (effectiveStatus === 'CONNECTED' || effectiveStatus === 'CONNECTING') &&
+    hasStoredTokens &&
+    isStoredAccessTokenExpiredWithoutRefresh(storedTokens)
+  ) {
+    effectiveStatus = 'EXPIRED';
+  } else if (
+    effectiveStatus === 'CONNECTING' &&
+    hasStoredTokens &&
+    (tools.length > 0 || Boolean(conn.lastConnectedAt))
+  ) {
+    effectiveStatus = 'CONNECTED';
   }
+
+  const authenticated = effectiveStatus === 'CONNECTED' && hasStoredTokens;
+  const resolvedIdentity =
+    (conn.accountIdentity && conn.accountIdentity.trim()) ||
+    (authenticated ? extractVerifiedIdentityFromTokens(storedTokens) : undefined);
+
+  const accountDisplayLabel = authenticated
+    ? resolvedIdentity || 'Authenticated Wispr Account'
+    : 'Not connected';
 
   return {
     connectionId: conn.id,
     organizationId: conn.organizationId,
     userId: conn.userId,
     status: effectiveStatus,
+    authenticated,
     mcpEndpoint: conn.mcpEndpoint,
-    accountIdentity: conn.accountIdentity,
+    accountIdentity: resolvedIdentity,
+    accountDisplayLabel,
     issuer: conn.issuer,
     discoveredToolCount: tools.length,
     discoveredTools: tools,

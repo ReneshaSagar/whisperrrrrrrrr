@@ -15,6 +15,34 @@ export interface MeetingQueryResult {
   error?: string;
 }
 
+export function parseStructuredMcpPayload<T = any>(res: {
+  data?: T | null;
+  structuredContent?: T | null;
+  rawText?: string;
+}): T | null {
+  if (res.structuredContent && typeof res.structuredContent === 'object') {
+    return res.structuredContent;
+  }
+  if (res.data && typeof res.data === 'object') {
+    return res.data;
+  }
+  if (typeof res.rawText === 'string' && res.rawText.trim().startsWith('{')) {
+    try {
+      return JSON.parse(res.rawText) as T;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof res.rawText === 'string' && res.rawText.trim().startsWith('[')) {
+    try {
+      return JSON.parse(res.rawText) as T;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * Searches real meetings from the user's connected Wispr Flow MCP account using dynamically
  * discovered tools (e.g. search_meetings). Never fabricates meetings when disconnected.
@@ -23,6 +51,7 @@ export async function searchWisprMeetings(params: {
   organizationId: string;
   userId: string;
   query?: string;
+  field?: 'title' | 'content' | 'both';
   limit?: number;
   origin?: string;
 }): Promise<MeetingQueryResult> {
@@ -42,6 +71,9 @@ export async function searchWisprMeetings(params: {
 
   const args: Record<string, any> = {};
   if (params.query) args.query = params.query;
+  if (params.field && (candidateTool as any).inputSchema?.properties?.field) {
+    args.field = params.field;
+  }
   if (params.limit) args.limit = params.limit;
 
   const res = await invokeWisprMcpTool<any>({
@@ -62,12 +94,13 @@ export async function searchWisprMeetings(params: {
     };
   }
 
-  const rawItems: any[] = Array.isArray(res.data)
-    ? res.data
-    : Array.isArray(res.data?.meetings)
-    ? res.data.meetings
-    : Array.isArray(res.data?.items)
-    ? res.data.items
+  const payload = parseStructuredMcpPayload<any>(res);
+  const rawItems: any[] = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.meetings)
+    ? payload.meetings
+    : Array.isArray(payload?.items)
+    ? payload.items
     : [];
 
   // Cache metadata safely under tenant/user isolation with retention policy TTL
@@ -85,22 +118,23 @@ export async function searchWisprMeetings(params: {
       const existingIdx = db.wisprMeetings.findIndex(
         (m) => m.organizationId === params.organizationId && m.userId === params.userId && m.externalMeetingId === extId
       );
+      const participantsRaw = item.participants || item.attendees;
       const record: WisprMeetingRecord = {
         id: existingIdx >= 0 ? db.wisprMeetings[existingIdx].id : `wm_${extId.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
         organizationId: params.organizationId,
         userId: params.userId,
         externalMeetingId: extId,
         title: String(item.title || item.name || 'Wispr Meeting'),
-        startTime: item.start_time || item.startTime,
-        endTime: item.end_time || item.endTime,
-        participants: Array.isArray(item.participants)
-          ? item.participants.map((p: any) => (typeof p === 'string' ? p : p.name || p.email)).filter(Boolean)
+        startTime: item.start_time || item.startTime || item.start,
+        endTime: item.end_time || item.endTime || item.end,
+        participants: Array.isArray(participantsRaw)
+          ? participantsRaw.map((p: any) => (typeof p === 'string' ? p : p.name || p.email)).filter(Boolean)
           : undefined,
-        summary: item.summary || item.flow_summary || item.concise_summary,
+        summary: item.summary || item.flow_summary || item.concise_summary || item.content_excerpt,
         provenance: buildWisprProvenance({
           sourceRecordId: extId,
-          sourceDate: item.start_time || item.created_at || now,
-          sourceType: 'PANEL_DISCUSSION',
+          sourceDate: item.start_time || item.start || item.modified_at || item.created_at || now,
+          sourceType: 'WISPR_MEETING',
         }),
         expiresAt,
         createdAt: existingIdx >= 0 ? db.wisprMeetings[existingIdx].createdAt : now,
@@ -126,6 +160,8 @@ export async function getWisprMeetingDetails(params: {
   organizationId: string;
   userId: string;
   meetingId: string;
+  viewTranscript?: { start_char?: number; char_limit?: number };
+  viewContent?: { start_char?: number; char_limit?: number };
   origin?: string;
 }) {
   const conn = getOrCreateWisprConnectionRecord(params.organizationId, params.userId);
@@ -133,11 +169,20 @@ export async function getWisprMeetingDetails(params: {
     resolveDiscoveredToolName(conn.discoveredTools || [], ['get_meeting', 'get_meeting_details'], 'MEETINGS') ||
     { name: 'get_meeting' };
 
+  const args: Record<string, any> = { meeting_id: params.meetingId };
+  const props = (tool as any).inputSchema?.properties || {};
+  if (params.viewTranscript && (props.view_transcript || !('inputSchema' in tool))) {
+    args.view_transcript = params.viewTranscript;
+  }
+  if (params.viewContent && props.view_content) {
+    args.view_content = params.viewContent;
+  }
+
   return invokeWisprMcpTool<any>({
     organizationId: params.organizationId,
     userId: params.userId,
     toolName: tool.name,
-    args: { meeting_id: params.meetingId },
+    args,
     origin: params.origin,
   });
 }

@@ -36,15 +36,19 @@ export async function POST(req: NextRequest) {
 
     saveDb(db);
 
-    // Send Interview Invitation Email
+    // Send Interview Invitation Email (non-blocking with safe origin detection)
     try {
       const app = db.applications[appIndex];
       const candidate = db.candidates.find(c => c.id === app.candidateId);
       const job = db.jobs.find(j => j.id === app.jobId);
       if (candidate && job) {
-        const interviewLink = `http://localhost:3000/interview/${newInterview.id}`;
+        const origin = new URL(req.url).origin || 'http://localhost:3002';
+        const interviewLink = `${origin}/interview/${newInterview.id}`;
         const { sendInterviewInvitationEmail } = await import('@/lib/email');
-        await sendInterviewInvitationEmail(candidate, job, scheduledAt, interviewLink);
+        await Promise.race([
+          sendInterviewInvitationEmail(candidate, job, scheduledAt, interviewLink),
+          new Promise((resolve) => setTimeout(resolve, 4000)),
+        ]);
       }
     } catch (mailErr: any) {
       console.warn('[Interviews Route] Failed to send invitation email:', mailErr.message);

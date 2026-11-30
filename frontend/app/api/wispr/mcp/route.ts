@@ -104,10 +104,12 @@ export async function GET(req: NextRequest) {
     const integrationStatuses = {
       wisprMcp: {
         state: connectionSummary.status,
+        authenticated: connectionSummary.authenticated,
         endpoint: connectionSummary.mcpEndpoint,
-        connected: connectionSummary.status === 'CONNECTED',
+        connected: connectionSummary.status === 'CONNECTED' && connectionSummary.authenticated,
         discoveredToolCount: connectionSummary.discoveredToolCount,
         accountIdentity: connectionSummary.accountIdentity,
+        accountDisplayLabel: connectionSummary.accountDisplayLabel,
         lastConnectedAt: connectionSummary.lastConnectedAt,
         lastSyncedAt: connectionSummary.lastSyncedAt,
         lastError: connectionSummary.lastError,

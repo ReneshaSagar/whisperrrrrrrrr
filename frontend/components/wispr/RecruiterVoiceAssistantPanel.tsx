@@ -401,6 +401,10 @@ export default function RecruiterVoiceAssistantPanel({
                         className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold ${
                           src.classification === 'CANDIDATE_DIRECT_EVIDENCE'
                             ? 'bg-emerald-500/15 text-emerald-300'
+                            : src.classification === 'WISPR_TRANSCRIPT'
+                            ? 'bg-amber-500/15 text-amber-300'
+                            : src.classification === 'WISPR_MEETING'
+                            ? 'bg-sky-500/15 text-sky-300'
                             : src.classification === 'PANEL_DISCUSSION'
                             ? 'bg-purple-500/15 text-purple-300'
                             : 'bg-cyan-500/15 text-cyan-300'

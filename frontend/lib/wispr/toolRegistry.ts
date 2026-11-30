@@ -104,6 +104,9 @@ export function validateToolInvocation(
       if (propDef.type === 'array' && !Array.isArray(val)) {
         return { valid: false, reason: `Argument "${key}" must be an array.` };
       }
+      if (propDef.type === 'object' && (typeof val !== 'object' || val === null || Array.isArray(val))) {
+        return { valid: false, reason: `Argument "${key}" must be an object.` };
+      }
     }
   }
 
@@ -121,6 +124,12 @@ export function resolveDiscoveredToolName(
   for (const name of preferredNames) {
     const exact = registry.find((t) => t.name === name && t.readOnly);
     if (exact) return exact;
+  }
+  if (fallbackCategory === 'TRANSCRIPTS') {
+    const withTranscriptParam = registry.find(
+      (t) => t.readOnly && Boolean(t.inputSchema?.properties?.view_transcript)
+    );
+    if (withTranscriptParam) return withTranscriptParam;
   }
   if (fallbackCategory) {
     return registry.find((t) => t.category === fallbackCategory && t.readOnly);

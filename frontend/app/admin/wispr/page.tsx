@@ -83,9 +83,9 @@ export default function WisprFlowCommandCenterPage() {
     setLoading(true);
     try {
       const [mcpRes, setRes, histRes] = await Promise.all([
-        fetch('/api/wispr/mcp'),
-        fetch('/api/wispr/settings'),
-        fetch('/api/wispr/search-history'),
+        fetch('/api/wispr/mcp', { cache: 'no-store' }),
+        fetch('/api/wispr/settings', { cache: 'no-store' }),
+        fetch('/api/wispr/search-history', { cache: 'no-store' }),
       ]);
       const mData = await mcpRes.json();
       const sData = await setRes.json();
@@ -107,28 +107,46 @@ export default function WisprFlowCommandCenterPage() {
       if (hData.ok) {
         setHistoryResults(hData);
       }
+      return mData;
     } catch (e) {
       console.error('Error loading Wispr Flow Hub:', e);
+      return null;
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const oauth = params.get('oauth');
-      const reason = params.get('reason');
-      const tools = params.get('tools');
-      if (oauth === 'connected') {
-        showToast(`Wispr Flow OAuth authorized! Discovered ${tools || 0} live MCP tool(s).`);
-        setActiveTab('mcp');
-      } else if (oauth === 'error') {
-        showToast(`Wispr OAuth failed: ${reason || 'Authorization declined or invalid state.'}`);
-        setActiveTab('mcp');
+    const syncAndVerifyCallbackState = async () => {
+      const mData = await loadAllWisprData();
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const oauth = params.get('oauth');
+        const reason = params.get('reason');
+        if (oauth) {
+          if (
+            oauth === 'connected' &&
+            mData?.connection?.authenticated &&
+            mData?.connection?.status === 'CONNECTED'
+          ) {
+            showToast(
+              `Wispr Flow OAuth verified (${mData.connection.accountDisplayLabel || 'Authenticated Wispr Account'}). Discovered ${mData.connection.discoveredToolCount ?? 0} live MCP tool(s).`
+            );
+            setActiveTab('mcp');
+          } else if (oauth === 'error') {
+            showToast(`Wispr OAuth failed: ${reason || 'Authorization declined or invalid state.'}`);
+            setActiveTab('mcp');
+          } else if (oauth === 'connected') {
+            showToast(
+              `Wispr Flow verification status: ${mData?.connection?.status || 'NOT_CONNECTED'}.`
+            );
+            setActiveTab('mcp');
+          }
+          window.history.replaceState({}, '', window.location.pathname);
+        }
       }
-    }
-    loadAllWisprData();
+    };
+    syncAndVerifyCallbackState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -393,9 +411,14 @@ export default function WisprFlowCommandCenterPage() {
                   </span>
                 );
               })()}
-              {mcpData?.connection?.accountIdentity && (
+              {(mcpData?.connection?.authenticated ||
+                mcpData?.connection?.status === 'CONNECTED' ||
+                mcpData?.connection?.accountIdentity) && (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
-                  Account: {mcpData.connection.accountIdentity}
+                  Account:{' '}
+                  {mcpData.connection.accountDisplayLabel ||
+                    mcpData.connection.accountIdentity ||
+                    'Authenticated Wispr Account'}
                 </span>
               )}
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-purple-500/10 text-purple-300 border border-purple-500/20">
@@ -870,7 +893,10 @@ export default function WisprFlowCommandCenterPage() {
               <div className="p-3 rounded-xl bg-[#030304] border border-white/[0.06]">
                 <div className="text-[10px] font-mono uppercase text-white/40">Connected Account</div>
                 <div className="font-semibold text-white mt-0.5 truncate">
-                  {mcpData?.connection?.accountIdentity || 'Not connected'}
+                  {mcpData?.connection?.accountDisplayLabel ||
+                    (mcpData?.connection?.authenticated || mcpData?.connection?.status === 'CONNECTED'
+                      ? mcpData?.connection?.accountIdentity || 'Authenticated Wispr Account'
+                      : 'Not connected')}
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#030304] border border-white/[0.06]">

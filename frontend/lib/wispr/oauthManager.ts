@@ -141,7 +141,7 @@ export class PersistentWisprOAuthProvider implements OAuthClientProvider {
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: process.env.WISPR_CLIENT_SECRET ? 'client_secret_post' : 'none',
-      scope: 'openid offline_access',
+      scope: 'openid profile email offline_access',
     };
   }
 
@@ -327,4 +327,85 @@ export function findConnectionByOAuthState(receivedState: string): WisprConnecti
     }
   }
   return null;
+}
+
+/**
+ * Safely unwraps the latest stored OAuth token bundle from a persisted connection record.
+ */
+export function extractStoredTokensFromRecord(
+  conn: WisprConnectionRecord | undefined | null
+): (StoredOAuthTokens & { id_token?: string; issuer?: string }) | undefined {
+  if (!conn?.encryptedTokens) return undefined;
+  const decrypted = decryptSensitiveJson<Record<string, any>>(conn.encryptedTokens);
+  if (!decrypted || typeof decrypted !== 'object') return undefined;
+
+  if (typeof decrypted.access_token === 'string' && decrypted.access_token.trim()) {
+    return decrypted as StoredOAuthTokens & { id_token?: string; issuer?: string };
+  }
+
+  const latestKey = decrypted.__latest ? String(decrypted.__latest) : undefined;
+  if (latestKey && decrypted[latestKey] && typeof decrypted[latestKey] === 'object') {
+    const candidate = decrypted[latestKey];
+    if (typeof candidate.access_token === 'string' && candidate.access_token.trim()) {
+      return candidate;
+    }
+  }
+
+  for (const [k, v] of Object.entries(decrypted)) {
+    if (k === '__latest' || !v || typeof v !== 'object') continue;
+    if (typeof (v as any).access_token === 'string' && (v as any).access_token.trim()) {
+      return v as StoredOAuthTokens & { id_token?: string; issuer?: string };
+    }
+  }
+
+  return undefined;
+}
+
+function decodeJwtPayloadUnsafe(token: string | undefined): Record<string, any> | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8');
+    const parsed = JSON.parse(json);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extracts verified human-readable account identity (email, name, or preferred_username)
+ * from stored OIDC/JWT tokens when exposed by Wispr. Never invents synthetic usernames.
+ */
+export function extractVerifiedIdentityFromTokens(
+  tokens: { access_token?: string; id_token?: string } | undefined | null
+): string | undefined {
+  if (!tokens) return undefined;
+  for (const rawJwt of [tokens.id_token, tokens.access_token]) {
+    const claims = decodeJwtPayloadUnsafe(rawJwt);
+    if (!claims) continue;
+    const candidate =
+      (typeof claims.email === 'string' && claims.email.trim()) ||
+      (typeof claims.name === 'string' && claims.name.trim()) ||
+      (typeof claims.preferred_username === 'string' && claims.preferred_username.trim()) ||
+      '';
+    if (candidate) return candidate;
+  }
+  return undefined;
+}
+
+/**
+ * Checks whether the stored access token is definitively expired with no refresh_token available.
+ */
+export function isStoredAccessTokenExpiredWithoutRefresh(
+  tokens: { access_token?: string; refresh_token?: string } | undefined | null
+): boolean {
+  if (!tokens?.access_token) return true;
+  if (tokens.refresh_token) return false;
+  const claims = decodeJwtPayloadUnsafe(tokens.access_token);
+  if (claims && typeof claims.exp === 'number') {
+    return Math.floor(Date.now() / 1000) >= claims.exp;
+  }
+  return false;
 }

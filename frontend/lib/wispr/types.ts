@@ -378,8 +378,10 @@ export interface WisprConnectionSummary {
   organizationId: string;
   userId: string;
   status: WisprConnectionState;
+  authenticated: boolean;
   mcpEndpoint: string;
   accountIdentity?: string;
+  accountDisplayLabel: string;
   issuer?: string;
   discoveredToolCount: number;
   discoveredTools: WisprToolDescriptor[];
