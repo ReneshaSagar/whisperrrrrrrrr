@@ -277,10 +277,20 @@ export type RecruiterRole =
   | 'TECHNICAL_INTERVIEWER'
   | 'READ_ONLY_AUDITOR';
 
+export type WisprConnectionState =
+  | 'NOT_CONNECTED'
+  | 'AUTHORIZATION_REQUIRED'
+  | 'CONNECTING'
+  | 'CONNECTED'
+  | 'DEGRADED'
+  | 'EXPIRED'
+  | 'DISCONNECTED'
+  | 'ERROR';
+
 export interface WisprSettingsConfig {
   mcpEndpoint: string;
   mcpConnected: boolean;
-  mcpAuthStatus: 'AUTHORIZED' | 'DISCONNECTED' | 'FALLBACK_LOCAL';
+  mcpAuthStatus: WisprConnectionState | 'AUTHORIZED' | 'FALLBACK_LOCAL';
   mcpLastSyncedAt: string;
   notetakerEnabled: boolean;
   voiceDictationEnabled: boolean;
@@ -343,9 +353,56 @@ export interface WisprAuditLogEntry {
     | 'NOTETAKER_MEETING_CAPTURED'
     | 'VOICE_COMMAND_EXECUTED'
     | 'VOICE_DICTATION_SAVED'
-    | 'SECURITY_SETTINGS_UPDATED';
-  resourceType: 'INTERVIEW' | 'APPLICATION' | 'MEETING' | 'MCP' | 'JOB' | 'SETTINGS';
+    | 'SECURITY_SETTINGS_UPDATED'
+    | 'WISPR_OAUTH_INITIATED'
+    | 'WISPR_OAUTH_CONNECTED'
+    | 'WISPR_OAUTH_DISCONNECTED'
+    | 'WISPR_OAUTH_ERROR'
+    | 'ORCHESTRATOR_QUERY';
+  resourceType: 'INTERVIEW' | 'APPLICATION' | 'MEETING' | 'MCP' | 'JOB' | 'SETTINGS' | 'OAUTH' | 'ORCHESTRATOR';
   resourceId: string;
   details: string;
   encryptedAtRest: boolean;
+}
+
+export interface WisprToolDescriptor {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, any>;
+  category: 'MEETINGS' | 'TRANSCRIPTS' | 'NOTES' | 'CALENDAR' | 'OTHER';
+  readOnly: boolean;
+}
+
+export interface WisprConnectionSummary {
+  connectionId: string;
+  organizationId: string;
+  userId: string;
+  status: WisprConnectionState;
+  mcpEndpoint: string;
+  accountIdentity?: string;
+  issuer?: string;
+  discoveredToolCount: number;
+  discoveredTools: WisprToolDescriptor[];
+  capabilities: {
+    meetings: boolean;
+    transcripts: boolean;
+    notes: boolean;
+    calendar: boolean;
+  };
+  lastConnectedAt?: string;
+  lastSyncedAt?: string;
+  lastError?: string;
+  updatedAt: string;
+}
+
+export interface WisprToolInvocationResult<T = any> {
+  ok: boolean;
+  state: WisprConnectionState;
+  endpoint: string;
+  toolName: string;
+  data?: T;
+  rawText?: string;
+  structuredContent?: any;
+  injectionWarning?: boolean;
+  error?: string;
 }

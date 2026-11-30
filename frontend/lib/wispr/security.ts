@@ -50,21 +50,23 @@ export function decryptWisprData(payload: {
   }
 }
 
+export type WisprPermissionAction =
+  | 'VIEW_TRANSCRIPT'
+  | 'EDIT_TRANSCRIPT'
+  | 'DELETE_TRANSCRIPT'
+  | 'EXPORT_TRANSCRIPT'
+  | 'GENERATE_MOM'
+  | 'ACCESS_MCP'
+  | 'DICTATE_FEEDBACK'
+  | 'MANAGE_SECURITY_SETTINGS';
+
 /**
  * Role-Based Access Control (RBAC) matrix for Wispr Flow & Omnipanel operations.
  * Keeps recruiter and candidate account boundaries strictly separated.
  */
 export function checkWisprPermission(
   role: RecruiterRole | 'CANDIDATE',
-  action:
-    | 'VIEW_TRANSCRIPT'
-    | 'EDIT_TRANSCRIPT'
-    | 'DELETE_TRANSCRIPT'
-    | 'EXPORT_TRANSCRIPT'
-    | 'GENERATE_MOM'
-    | 'ACCESS_MCP'
-    | 'DICTATE_FEEDBACK'
-    | 'MANAGE_SECURITY_SETTINGS'
+  action: WisprPermissionAction
 ): { allowed: boolean; reason?: string } {
   if (role === 'CANDIDATE') {
     if (action === 'VIEW_TRANSCRIPT') {

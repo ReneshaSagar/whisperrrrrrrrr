@@ -25,12 +25,19 @@ export async function initRTC(
   onUserPublished: (user: IAgoraRTCRemoteUser, mediaType: 'audio' | 'video') => void,
   onUserUnpublished: (user: IAgoraRTCRemoteUser) => void,
   onAudioLevel: (uid: number, level: number) => void,
+  onConnectionStateChange?: (curState: string, revState: string, reason?: string) => void,
 ): Promise<IAgoraRTCClient> {
   const AgoraRTC = await getAgoraRTC();
   AgoraRTC.setLogLevel(3); // warn only
   
   const client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
   rtcClient = client;
+
+  if (onConnectionStateChange) {
+    client.on('connection-state-change', (curState, revState, reason) => {
+      onConnectionStateChange(curState, revState, reason);
+    });
+  }
   
   client.on('user-published', async (user, mediaType) => {
     if (mediaType !== 'audio' && mediaType !== 'video') return;

@@ -22744,9 +22744,8 @@
   ],
   "wisprSettings": {
     "mcpEndpoint": "https://api.wisprflow.ai/connect/mcp",
-    "mcpConnected": true,
-    "mcpAuthStatus": "AUTHORIZED",
-    "mcpLastSyncedAt": "2026-11-29T18:45:30.640Z",
+    "mcpConnected": false,
+    "mcpAuthStatus": "NOT_CONNECTED",
     "notetakerEnabled": true,
     "voiceDictationEnabled": true,
     "multilingualCodeSwitching": true,
@@ -22802,273 +22801,8 @@
       }
     }
   },
-  "wisprNotetakerMeetings": [
-    {
-      "id": "wispr_mtg_debrief_01",
-      "title": "Hiring Committee Technical Debrief: Test Candidate (Senior Backend Engineer — Distributed Systems & Real-Time APIs)",
-      "meetingType": "HIRING_DEBRIEF",
-      "startTime": "2026-11-29T00:20:19.695Z",
-      "endTime": "2026-11-29T00:50:19.695Z",
-      "participants": [
-        {
-          "name": "Madhav Gairola",
-          "email": "madhav@plantralabs.com",
-          "role": "Lead Talent Ops",
-          "consentGranted": true
-        },
-        {
-          "name": "Vikramjit Singh",
-          "email": "vikramjit@plantralabs.com",
-          "role": "VP Infrastructure",
-          "consentGranted": true
-        },
-        {
-          "name": "Renesha Sagar",
-          "email": "renesha@plantralabs.com",
-          "role": "Principal AI Architect",
-          "consentGranted": true
-        }
-      ],
-      "consentGranted": true,
-      "consentTimestamp": "2026-11-29T00:20:19.695Z",
-      "linkedApplicationId": "app_test1",
-      "linkedJobId": "j1",
-      "linkedCandidateName": "Test Candidate",
-      "linkedJobTitle": "Senior Backend Engineer — Distributed Systems & Real-Time APIs",
-      "conciseSummary": "Committee reviewed Wispr Flow transcript & Omnipanel rubric scores. Strong alignment on Raft consensus and sliding window rate limiter implementation; recommended final compensation calibration.",
-      "summary": "The hiring committee reviewed the refined Wispr Flow interview transcript and Omnipanel multi-round scorecard. Priya Sharma and Arjun Mehta probed distributed sliding window rate limiting in TypeScript/Go, Apache Kafka partitioning, and Redis cluster failover. The committee noted strong O(1) algorithmic clarity and production ownership on Chronos-Raft, requesting one final check on multi-region PostgreSQL connection pooling benchmarks.",
-      "keyDecisions": [
-        "Advance Test Candidate to final offer calibration stage based on verified transcript evidence.",
-        "Adopt Arjun Mehta’s network partition probe as standard benchmark for all Staff/Senior Backend candidates."
-      ],
-      "actionItems": [
-        {
-          "id": "w_act_101",
-          "task": "Prepare final offer packet and equity band for Test Candidate",
-          "owner": "Madhav Gairola",
-          "priority": "HIGH",
-          "status": "PENDING",
-          "linkedTopic": "Offer Calibration"
-        },
-        {
-          "id": "w_act_102",
-          "task": "Verify multi-region PostgreSQL p99 latency references from Round 2 transcript",
-          "owner": "Vikramjit Singh",
-          "priority": "MEDIUM",
-          "status": "COMPLETED",
-          "linkedTopic": "Technical Verification"
-        }
-      ],
-      "transcript": [
-        {
-          "id": "mt_1",
-          "speaker": "Madhav Gairola",
-          "timestamp": "00:12",
-          "text": "Everyone has consented to Wispr Notetaker recording. Let's review the interview intelligence and MoM for Test Candidate on the Senior Backend Engineer — Distributed Systems & Real-Time APIs requisition."
-        },
-        {
-          "id": "mt_2",
-          "speaker": "Renesha Sagar",
-          "timestamp": "01:05",
-          "text": "Looking at the Wispr Flow topic-wise transcript, when Arjun Mehta challenged on Kafka consumer backpressure and Raft split-brain recovery, the candidate gave a very concrete explanation using epoch fencing tokens and Redis Lua atomic scripts."
-        },
-        {
-          "id": "mt_3",
-          "speaker": "Vikramjit Singh",
-          "timestamp": "02:18",
-          "text": "Agreed. And in Round 1 with Priya Sharma, the Monaco workspace sliding window rate limiter passed all concurrency edge cases in O(1) time. I support moving forward to offer calibration."
-        },
-        {
-          "id": "mt_4",
-          "speaker": "Madhav Gairola",
-          "timestamp": "03:02",
-          "text": "Great, I will link this Wispr Notetaker summary directly to the candidate application record and draft the follow-up email."
-        }
-      ],
-      "folders": [
-        {
-          "id": "fld_hiring_debriefs",
-          "name": "Plantra Engineering Hiring Debriefs"
-        }
-      ],
-      "shareLink": "https://notes.wisprflow.ai/shared/wispr_mtg_debrief_01",
-      "source": "WISPR_NOTETAKER",
-      "shared": false
-    },
-    {
-      "id": "wispr_mtg_sync_02",
-      "title": "AI / ML Engineering Pipeline & Rubric Calibration Sync",
-      "meetingType": "RECRUITER_SYNC",
-      "startTime": "2026-11-28T00:20:19.695Z",
-      "endTime": "2026-11-28T01:02:19.695Z",
-      "participants": [
-        {
-          "name": "Madhav Gairola",
-          "email": "madhav@plantralabs.com",
-          "role": "Lead Talent Ops",
-          "consentGranted": true
-        },
-        {
-          "name": "Renesha Sagar",
-          "email": "renesha@plantralabs.com",
-          "role": "Principal AI Architect",
-          "consentGranted": true
-        }
-      ],
-      "consentGranted": true,
-      "consentTimestamp": "2026-11-28T00:20:19.695Z",
-      "linkedApplicationId": "demo-app-test",
-      "linkedJobId": "j4",
-      "linkedCandidateName": "Alex Rivera",
-      "linkedJobTitle": "AI / Machine Learning Engineer — Conversational Systems & LLM Infra",
-      "conciseSummary": "Aligned on evaluation rubrics for AI/ML Engineers: vLLM time-to-first-token (TTFT), RAG grounding, PyTorch fine-tuning, and Hindi-English code-switching voice pipelines.",
-      "summary": "Recruiter and AI Architecture sync captured via Wispr Notetaker. Finalized the assessment criteria for the AI / Machine Learning Engineer role (j4). Emphasized probing vLLM/TensorRT-LLM serving latency, RAG hallucination guardrails, and streaming ASR/TTS duplex pipelines. Confirmed that Priya Sharma will lead RAG architecture questions while Arjun Mehta probes GPU memory bandwidth and KV-cache eviction.",
-      "keyDecisions": [
-        "Prioritize shortlisted AI engineers with production vLLM, PyTorch, or real-time voice pipeline commits on GitHub.",
-        "Enable Hindi-English (Hinglish) code-switching transcription mode across all technical panel rooms."
-      ],
-      "actionItems": [
-        {
-          "id": "w_act_201",
-          "task": "Review all shortlisted AI engineers and schedule Round 1 + Round 2 Agora voice panels",
-          "owner": "Madhav Gairola",
-          "priority": "HIGH",
-          "status": "PENDING",
-          "linkedTopic": "AI Engineer Pipeline"
-        },
-        {
-          "id": "w_act_202",
-          "task": "Add KV-cache quantization follow-up prompts to Arjun Mehta’s challenger blueprint",
-          "owner": "Renesha Sagar",
-          "priority": "MEDIUM",
-          "status": "COMPLETED",
-          "linkedTopic": "Blueprint Calibration"
-        }
-      ],
-      "transcript": [
-        {
-          "id": "mt_201",
-          "speaker": "Renesha Sagar",
-          "timestamp": "00:20",
-          "text": "For the AI/ML Engineer conversational systems role, we need Arjun Mehta to specifically probe vLLM KV-cache fragmentation, time-to-first-token under concurrent WebRTC streams, and RAG vector indexing."
-        },
-        {
-          "id": "mt_202",
-          "speaker": "Madhav Gairola",
-          "timestamp": "01:40",
-          "text": "Got it. We also enabled Wispr Flow multilingual English and Hindi-English code-switching so candidates explaining architectures naturally in Hinglish have every technical term like PyTorch, pgvector, and Kubernetes preserved accurately."
-        }
-      ],
-      "folders": [
-        {
-          "id": "fld_ai_panel_calibrations",
-          "name": "AI Panel & Rubric Calibrations"
-        }
-      ],
-      "shareLink": "https://notes.wisprflow.ai/shared/wispr_mtg_sync_02",
-      "source": "WISPR_MCP",
-      "shared": false
-    },
-    {
-      "id": "wispr_mtg_intake_03",
-      "title": "Singapore Hub Cloud Platform & Kubernetes Hiring Intake",
-      "meetingType": "INTAKE_MEETING",
-      "startTime": "2026-11-26T18:20:19.695Z",
-      "endTime": "2026-11-26T19:08:19.695Z",
-      "participants": [
-        {
-          "name": "Madhav Gairola",
-          "email": "madhav@plantralabs.com",
-          "role": "Lead Talent Ops",
-          "consentGranted": true
-        },
-        {
-          "name": "Aryan Kapoor",
-          "email": "aryan@plantralabs.com",
-          "role": "Director of Cloud SRE",
-          "consentGranted": true
-        }
-      ],
-      "consentGranted": true,
-      "consentTimestamp": "2026-11-26T18:20:19.695Z",
-      "linkedJobId": "j5",
-      "linkedJobTitle": "Senior Platform Engineer — Cloud Infrastructure & Kubernetes",
-      "conciseSummary": "Intake notes for Senior Platform Engineer (j5): focus on multi-region EKS/GKE, NVIDIA GPU Operator, Terraform GitOps, and OpenTelemetry observability.",
-      "summary": "Captured hiring manager intake requirements via Wispr Flow MCP. The Senior Platform Engineer role requires hands-on Kubernetes fleet autoscaling for GPU inference nodes, Terraform IaC, SOC 2 compliance, and sub-50ms edge routing.",
-      "keyDecisions": [
-        "Require practical incident troubleshooting scenario in Round 2 technical panel."
-      ],
-      "actionItems": [
-        {
-          "id": "w_act_301",
-          "task": "Generate comparative hiring report for top Platform & Backend applicants",
-          "owner": "Madhav Gairola",
-          "priority": "MEDIUM",
-          "status": "PENDING",
-          "linkedTopic": "Hiring Report"
-        }
-      ],
-      "transcript": [
-        {
-          "id": "mt_301",
-          "speaker": "Aryan Kapoor",
-          "timestamp": "00:45",
-          "text": "Make sure we test real-world Kubernetes GPU node provisioning, Terraform state locking, and OpenTelemetry trace propagation during the live panel."
-        }
-      ],
-      "folders": [
-        {
-          "id": "fld_hiring_debriefs",
-          "name": "Plantra Engineering Hiring Debriefs"
-        }
-      ],
-      "shareLink": "https://notes.wisprflow.ai/shared/wispr_mtg_intake_03",
-      "source": "WISPR_MCP",
-      "shared": true,
-      "ownerName": "Aryan Kapoor"
-    }
-  ],
-  "wisprScratchpadNotes": [
-    {
-      "id": "wispr_note_01",
-      "title": "Recruiter Voice Jotting — Distributed Systems & AI Engineer Bar",
-      "content": "Dictated via Wispr Flow: When evaluating Senior & Staff Backend candidates, look for concrete p99 latency numbers, Apache Kafka consumer group rebalance handling, and lock-free concurrency in Go or TypeScript. Remember that preliminary transcripts must be reviewed before committee sign-off.",
-      "updatedAt": "2026-11-29T12:20:19.695Z",
-      "linkedApplicationId": "app_test1",
-      "linkedJobId": "j1",
-      "tags": [
-        "Rubric Bar",
-        "Distributed Systems",
-        "Wispr Dictation"
-      ],
-      "source": "WISPR_MCP"
-    },
-    {
-      "id": "wispr_note_02",
-      "title": "Shortlisted AI Engineers & Follow-Up Questions Checklist",
-      "content": "Dictated via Wispr Flow: Ask shortlisted AI/ML engineers about vLLM continuous batching, PagedAttention, RAG retrieval precision, and how they benchmark streaming speech-to-speech latency over Agora WebRTC.",
-      "updatedAt": "2026-11-29T04:20:19.695Z",
-      "linkedJobId": "j4",
-      "tags": [
-        "AI Engineers",
-        "Follow-Up Probes",
-        "vLLM"
-      ],
-      "source": "WISPR_MCP"
-    },
-    {
-      "id": "wispr_note_03",
-      "title": "Hiring Committee Compensation & Offer Approval Notes",
-      "content": "Dictated via Wispr Flow: Top applicants scoring 80+ on Omnipanel rubric with verified Round 1 Monaco code and strong Arjun Mehta stress-test answers qualify for fast-track offer letters.",
-      "updatedAt": "2026-11-28T16:20:19.695Z",
-      "linkedJobId": "j2",
-      "tags": [
-        "Offer Fast-Track",
-        "Committee Policy"
-      ],
-      "source": "WISPR_VOICE_DICTATION"
-    }
-  ],
+  "wisprNotetakerMeetings": [],
+  "wisprScratchpadNotes": [],
   "wisprCalendarEvents": [
     {
       "id": "cal_evt_01",
@@ -23138,6 +22872,18 @@
     }
   ],
   "wisprAuditLogs": [
+    {
+      "id": "audit_1796019486440_lwx0",
+      "timestamp": "2026-11-30T06:18:06.440Z",
+      "actorName": "Integration Harness",
+      "actorRole": "LEAD_RECRUITER_ADMIN",
+      "accountBoundary": "RECRUITER_ACCOUNT",
+      "action": "WISPR_OAUTH_INITIATED",
+      "resourceType": "OAUTH",
+      "resourceId": "https://api.wisprflow.ai/connect/mcp",
+      "details": "Initiated official Wispr Flow OAuth 2.1 PKCE authorization flow (callback: http://localhost:3000/api/wispr/oauth/callback).",
+      "encryptedAtRest": true
+    },
     {
       "id": "audit_1795977939187_lyj0",
       "timestamp": "2026-11-29T18:45:39.187Z",
@@ -23390,5 +23136,38 @@
       "details": "Connected and verified official Wispr Flow MCP server endpoint with RBAC and AES-256-GCM transcript encryption enabled.",
       "encryptedAtRest": true
     }
-  ]
+  ],
+  "organizations": [
+    {
+      "id": "org_plantra_default",
+      "name": "Plantra Labs",
+      "retentionPolicyDays": 90,
+      "createdAt": "2026-11-30T06:18:04.031Z",
+      "updatedAt": "2026-11-30T06:18:04.031Z"
+    }
+  ],
+  "users": [
+    {
+      "id": "usr_recruiter_default",
+      "organizationId": "org_plantra_default",
+      "email": "recruiter@omnipanel.local",
+      "name": "Workspace Recruiter",
+      "role": "LEAD_RECRUITER_ADMIN",
+      "createdAt": "2026-11-30T06:18:04.031Z",
+      "updatedAt": "2026-11-30T06:18:04.031Z"
+    }
+  ],
+  "interviewSessions": [],
+  "transcriptSegments": [],
+  "interviewEvaluations": [],
+  "competencies": [],
+  "wisprConnections": [],
+  "wisprMeetings": [],
+  "wisprNotes": [],
+  "wisprCalendarEventsNormalized": [],
+  "hiringContexts": [],
+  "actionItems": [],
+  "auditLogs": [],
+  "integrationHealthLogs": [],
+  "schemaVersion": 2
 }

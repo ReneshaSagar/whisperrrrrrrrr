@@ -9,7 +9,8 @@
     "build": "npm --prefix frontend run build",
     "start": "npm --prefix frontend run start",
     "lint": "npm --prefix frontend run lint",
-    "typecheck": "npm --prefix frontend run -- tsc --noEmit"
+    "test": "npm --prefix frontend run test",
+    "typecheck": "npm --prefix frontend run typecheck"
   },
   "keywords": [
     "wispr-flow",

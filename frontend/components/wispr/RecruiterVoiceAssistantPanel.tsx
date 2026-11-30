@@ -27,11 +27,12 @@ interface RecruiterVoiceAssistantProps {
 }
 
 const EXAMPLE_VOICE_COMMANDS = [
+  'Prepare me for the second-round interview with Alice Smith.',
+  'What concerns did the panel raise about Alice Smith?',
+  'What are my pending hiring action items?',
+  "Compare the panel's feedback with the candidate's actual interview answers.",
+  'What should I ask this candidate next?',
   'Show me all shortlisted AI engineers.',
-  "Summarise this candidate's previous interview.",
-  "Add my feedback to this candidate's profile.",
-  'Prepare a comparison of the top five applicants.',
-  'Generate the hiring report for this position.',
 ];
 
 export default function RecruiterVoiceAssistantPanel({
@@ -44,32 +45,54 @@ export default function RecruiterVoiceAssistantPanel({
   const [commandInput, setCommandInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
+  const [orchestratedResult, setOrchestratedResult] = useState<any>(null);
 
   const executeVoiceCommand = async (cmdText: string) => {
     const query = cmdText.trim();
     if (!query) return;
     setCommandInput(query);
     setLoading(true);
+    setResult(null);
+    setOrchestratedResult(null);
+
+    const isDirectAtsAction =
+      /shortlist|show\s+me\s+all|add\s+my\s+feedback|hiring\s+report|top\s+five/i.test(query);
+
     try {
-      const res = await fetch('/api/wispr/voice-assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'EXECUTE_VOICE_COMMAND',
-          command: query,
-          applicationId,
-          jobId,
-        }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setResult(data);
-        if (data.payload?.type === 'FEEDBACK_SAVED' && onFeedbackSaved) {
-          onFeedbackSaved(data.payload.note);
+      if (isDirectAtsAction) {
+        const res = await fetch('/api/wispr/voice-assistant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'EXECUTE_VOICE_COMMAND',
+            command: query,
+            applicationId,
+            jobId,
+          }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          setResult(data);
+          if (data.payload?.type === 'FEEDBACK_SAVED' && onFeedbackSaved) {
+            onFeedbackSaved(data.payload.note);
+          }
         }
+      } else {
+        const res = await fetch('/api/intelligence/orchestrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query,
+            applicationId,
+            jobId,
+            includeWispr: true,
+          }),
+        });
+        const data = await res.json();
+        setOrchestratedResult(data);
       }
     } catch (e) {
-      console.error('Voice command error:', e);
+      console.error('Voice / orchestrator command error:', e);
     } finally {
       setLoading(false);
     }
@@ -311,6 +334,94 @@ export default function RecruiterVoiceAssistantPanel({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Grounded Unified ContextOrchestrator Response Card */}
+      {orchestratedResult && (
+        <div className="bg-[#040406] border border-cyan-500/35 rounded-2xl p-5 space-y-4 animate-in fade-in duration-200">
+          <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] pb-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  {orchestratedResult.intent || 'ORCHESTRATOR'}
+                </span>
+                <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-white/[0.05] text-white/60 border border-white/10">
+                  Wispr: {orchestratedResult.wisprStatus?.state || 'NOT_CONNECTED'}
+                </span>
+                <span className="text-[10px] font-mono text-white/40">
+                  Model: {orchestratedResult.aiModelUsed || 'grounding'}
+                </span>
+              </div>
+              <h4 className="text-sm sm:text-base font-bold text-white">
+                Unified Context Orchestrator Brief
+              </h4>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOrchestratedResult(null)}
+              className="p-1 text-white/40 hover:text-white rounded-lg"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {orchestratedResult.wisprStatus?.message && (
+            <div className="p-3 rounded-xl bg-amber-950/25 border border-amber-500/30 text-[11px] font-mono text-amber-200">
+              {orchestratedResult.wisprStatus.message}
+            </div>
+          )}
+
+          {orchestratedResult.error ? (
+            <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-500/30 text-xs text-rose-200">
+              {orchestratedResult.error}
+            </div>
+          ) : (
+            <div className="text-xs sm:text-sm text-white/85 whitespace-pre-wrap leading-relaxed bg-white/[0.02] p-4 rounded-xl border border-white/[0.06]">
+              {orchestratedResult.answer}
+            </div>
+          )}
+
+          {/* Epistemic Provenance Buckets Count */}
+          {orchestratedResult.sources?.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-white/50">
+                Verified Sources & Provenance ({orchestratedResult.sources.length})
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-52 overflow-y-auto custom-scrollbar">
+                {orchestratedResult.sources.map((src: any) => (
+                  <div
+                    key={src.id}
+                    className="p-2.5 rounded-xl bg-[#09090d] border border-white/[0.07] text-[11px] space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold ${
+                          src.classification === 'CANDIDATE_DIRECT_EVIDENCE'
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : src.classification === 'PANEL_DISCUSSION'
+                            ? 'bg-purple-500/15 text-purple-300'
+                            : 'bg-cyan-500/15 text-cyan-300'
+                        }`}
+                      >
+                        {src.classification}
+                      </span>
+                      <span className="font-mono text-[9.5px] text-white/40">
+                        [{src.recordId}] · {src.system}
+                      </span>
+                    </div>
+                    <p className="text-white/70 line-clamp-2">{src.excerpt}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {orchestratedResult.humanApprovalNotice && (
+            <div className="text-[10.5px] font-mono text-white/45 pt-1 border-t border-white/[0.06]">
+              ⚖️ {orchestratedResult.humanApprovalNotice}
             </div>
           )}
         </div>

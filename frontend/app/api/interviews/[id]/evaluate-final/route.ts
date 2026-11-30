@@ -100,12 +100,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const job = db.jobs.find(j => j.id === application?.jobId);
     const blueprint = db.blueprints.find(b => b.interviewId === interview.id || b.id === (interview as any).blueprintId);
 
-    // Merge transcript from request body or DB
+    // Merge canonical normalized transcript segments with request body or legacy DB transcript
+    const canonicalSegments = (db.transcriptSegments || []).filter(
+      (s) => s.interviewId === interview.id
+    );
     const transcript = (body?.transcript && body.transcript.length > 0)
       ? body.transcript
-      : (interview.transcript && interview.transcript.length > 0)
-        ? interview.transcript
-        : [];
+      : canonicalSegments.length > 0
+        ? canonicalSegments.map((s) => ({ round: s.round, speaker: s.speaker, text: s.text, segmentId: s.id, timestamp: s.startTimestamp }))
+        : (interview.transcript && interview.transcript.length > 0)
+          ? interview.transcript
+          : [];
 
     if (transcript.length > 0) {
       interview.transcript = transcript;
@@ -243,13 +248,17 @@ CRITICAL SYNTHESIS INSTRUCTIONS:
    - If candidate was vague, brief, or skipped technical depth, score individual rubric pillars realistically with natural variance between 18-38 (e.g., Problem Solving: 25, Distributed Architecture: 20, Real-World Experience: 28, Ownership: 25, Collaboration: 30, Communication: 35) so the composite naturally sits around ~25-30 ("No Hire" or "Leaning No Hire").
    - NEVER assign uniform identical flat scores across all rubric pillars (e.g., avoid outputting 40-40-40 or 30-30-30 for every item).
    - Only award scores >= 70 when candidate provided deep architectural explanations, clear trade-off justification, or working code.
-4. ADVISORY SIGNAL:
+4. ADVISORY SIGNAL & ETHICAL FAIRNESS CONSTRAINTS:
    Align with the calculated multi-round score: ${scoreAggregation.finalScore}/100.
    - 85+: Strong Hire
    - 75-84: Hire
    - 60-74: Leaning Hire
    - 45-59: Leaning No Hire
    - <45 or integrity disqualification: No Hire / Disqualified
+   - Strictly evaluate ONLY job-relevant engineering & collaboration competencies evidenced in the transcript and workspace.
+   - NEVER evaluate protected characteristics, ethnicity, gender, mental health, or personality pathology.
+   - NEVER penalize accent, non-native English phrasing, Hinglish code-switching, or speech speed as lack of technical competence.
+   - This evaluation is an advisory evidence report for an authorized human hiring manager.
 
 Return ONLY valid JSON matching this exact structure:
 {
@@ -475,11 +484,65 @@ Generate the JSON Scorecard.`;
     }
 
     // Save scorecard and update interview status
+    scorecard.human_decision_required = true;
+    scorecard.evidence_classification_note = 'Competency scores reflect CANDIDATE_DIRECT_EVIDENCE from Agora + Gemini Live transcript and workspace execution.';
     interview.scorecard = scorecard;
     interview.status = 'COMPLETED';
     (interview as any).completedAt = new Date().toISOString();
 
-    // ── Wispr Flow Post-Interview Pipeline: Final Refined Transcript + Automatic MoM + Interview Intelligence ──
+    // Persist structured INTERVIEW_EVALUATION and COMPETENCY relational records
+    try {
+      if (!db.interviewEvaluations) db.interviewEvaluations = [];
+      if (!db.competencies) db.competencies = [];
+      const evalId = `eval_${interview.id}_${Date.now()}`;
+      const nowIso = new Date().toISOString();
+      const orgId = 'org_plantra_default';
+
+      const compRecords = (scorecard.rubric_evaluations || []).map((re: any, idx: number) => ({
+        id: `comp_${evalId}_${idx}`,
+        evaluationId: evalId,
+        name: re.pillar || `Competency ${idx + 1}`,
+        jobRelevance: job?.title || 'Target Engineering Role',
+        evidence: (Array.isArray(re.evidence) ? re.evidence : []).map((q: string) => ({
+          quote: q,
+          speaker: candidate?.name || 'Candidate',
+          timestamp: nowIso,
+          sourceType: 'CANDIDATE_DIRECT_EVIDENCE' as const,
+        })),
+        score: Number(re.competencyScore ?? 0),
+        rationale: re.feedback || '',
+        confidence: re.confidence === 'HIGH' ? 0.9 : re.confidence === 'LOW' ? 0.45 : 0.7,
+        missingInformation: Array.isArray(re.missingEvidence) ? re.missingEvidence : [],
+        followUpQuestions: (re.missingEvidence || []).map(
+          (m: string) => `Probe candidate depth on: ${m}`
+        ),
+      }));
+
+      db.competencies.push(...compRecords);
+      db.interviewEvaluations.push({
+        id: evalId,
+        organizationId: orgId,
+        interviewId: interview.id,
+        applicationId: interview.applicationId,
+        round: 'FINAL_COMPOSITE',
+        competencies: compRecords,
+        overallScore: Number(scorecard.overallScore ?? scoreAggregation.finalScore),
+        humanDecisionRequired: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      const activeSess = (db.interviewSessions || []).find((s) => s.interviewId === interview.id);
+      if (activeSess) {
+        activeSess.status = 'COMPLETED';
+        activeSess.completedAt = nowIso;
+        activeSess.updatedAt = nowIso;
+      }
+    } catch (evalPersistErr) {
+      console.warn('[evaluate-final] Evaluation entity persistence warning:', evalPersistErr);
+    }
+
+    // ── Post-Interview Evidence Transcript Refinement & Omnipanel MoM Synthesis ──
     try {
       const refinedStatements = buildWisprTranscriptStatements(
         transcript,
@@ -521,17 +584,17 @@ Generate the JSON Scorecard.`;
       }
 
       appendWisprAuditLog(db as any, {
-        actorName: 'Wispr Flow Automated Pipeline',
+        actorName: 'Omnipanel Evidence Evaluation Engine',
         actorRole: 'LEAD_RECRUITER_ADMIN',
         accountBoundary: 'RECRUITER_ACCOUNT',
         action: 'MOM_GENERATED',
         resourceType: 'INTERVIEW',
         resourceId: interview.id,
-        details: `Automatically refined transcript (${refinedStatements.length} statements), generated Minutes of Meeting (MoM), and synthesized Topic-Wise Interview Intelligence for ${candidate?.name || 'Candidate'}.`,
+        details: `Refined interview transcript (${refinedStatements.length} segments from Agora/Gemini Live), generated MoM, and persisted competency evaluation awaiting human approval for ${candidate?.name || 'Candidate'}.`,
         encryptedAtRest: true,
       });
     } catch (wisprErr) {
-      console.warn('[evaluate-final] Wispr auto-MoM warning:', wisprErr);
+      console.warn('[evaluate-final] Auto-MoM warning:', wisprErr);
     }
 
     // Update application pipeline record

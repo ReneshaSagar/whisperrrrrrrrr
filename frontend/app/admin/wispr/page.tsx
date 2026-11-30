@@ -69,16 +69,14 @@ export default function WisprFlowCommandCenterPage() {
   const [historyResults, setHistoryResults] = useState<any>(null);
   const [searchingHistory, setSearchingHistory] = useState(false);
 
-  // Independent Developer Authentication & Portability state (Requirements 1, 2, 3, 9)
-  const [customApiKeyInput, setCustomApiKeyInput] = useState('');
-  const [customEndpointInput, setCustomEndpointInput] = useState('https://api.wisprflow.ai/connect/mcp');
+  // Genuine OAuth 2.1 + MCP State
   const [testingConnection, setTestingConnection] = useState(false);
   const [testResult, setTestResult] = useState<any>(null);
-  const [savingConfig, setSavingConfig] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 4000);
+    setTimeout(() => setToast(null), 5000);
   };
 
   const loadAllWisprData = async () => {
@@ -95,14 +93,11 @@ export default function WisprFlowCommandCenterPage() {
 
       if (mData.ok) {
         setMcpData(mData);
-        if (mData.hasCustomApiKey && mData.settings?.customApiKey) {
-          setCustomApiKeyInput(mData.settings.customApiKey);
-        }
-        if (mData.mcpEndpoint) {
-          setCustomEndpointInput(mData.mcpEndpoint);
-        }
         if (mData.meetings?.[0]?.id && !selectedMeetingId) {
           setSelectedMeetingId(mData.meetings[0].id);
+        }
+        if (mData.connection?.discoveredTools?.[0]?.name) {
+          setSelectedMcpTool(mData.connection.discoveredTools[0].name);
         }
       }
       if (sData.ok) {
@@ -120,43 +115,47 @@ export default function WisprFlowCommandCenterPage() {
   };
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const oauth = params.get('oauth');
+      const reason = params.get('reason');
+      const tools = params.get('tools');
+      if (oauth === 'connected') {
+        showToast(`Wispr Flow OAuth authorized! Discovered ${tools || 0} live MCP tool(s).`);
+        setActiveTab('mcp');
+      } else if (oauth === 'error') {
+        showToast(`Wispr OAuth failed: ${reason || 'Authorization declined or invalid state.'}`);
+        setActiveTab('mcp');
+      }
+    }
     loadAllWisprData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleCaptureNotetakerMeeting = async (e: React.FormEvent) => {
+  const handleSyncWisprMeetingsFromMcp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMtgConsent) {
-      showToast('Explicit participant consent is required before recording or capturing a meeting.');
-      return;
-    }
     setCapturingMtg(true);
     try {
+      const searchTool =
+        (mcpData?.connection?.discoveredTools || []).find((t: any) =>
+          t.name.includes('search_meetings') || t.name.includes('list_meetings')
+        )?.name || 'search_meetings';
+
       const res = await fetch('/api/wispr/mcp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'CAPTURE_NOTETAKER_MEETING',
-          title: newMtgTitle,
-          meetingType: newMtgType,
-          linkedApplicationId: newMtgAppId || undefined,
-          linkedJobId: newMtgJobId || undefined,
-          transcriptText: newMtgTranscript,
-          consentGranted: newMtgConsent,
+          action: 'CALL_MCP_TOOL',
+          toolName: searchTool,
+          args: newMtgTitle.trim() ? { query: newMtgTitle.trim() } : {},
         }),
       });
       const data = await res.json();
       if (data.ok) {
-        setMcpData((prev: any) => ({
-          ...prev,
-          meetings: [data.meeting, ...(prev?.meetings || [])],
-        }));
-        setSelectedMeetingId(data.meeting.id);
-        setNewMtgTitle('');
-        setNewMtgTranscript('');
-        showToast('Wispr Notetaker captured meeting, generated summary & action items!');
+        await loadAllWisprData();
+        showToast('Synchronized real meetings from official Wispr Flow MCP server.');
       } else {
-        showToast(data.error || 'Could not capture meeting.');
+        showToast(data.error || 'Wispr Flow is not connected.');
       }
     } finally {
       setCapturingMtg(false);
@@ -226,8 +225,8 @@ export default function WisprFlowCommandCenterPage() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        action: 'SAVE_SCRATCHPAD_NOTE',
-        title: scratchTitle || 'Recruiter Voice Scratchpad Note',
+        action: 'SAVE_RECRUITER_NOTE',
+        title: scratchTitle || 'Recruiter Context Note',
         content: scratchContent,
       }),
     });
@@ -239,7 +238,9 @@ export default function WisprFlowCommandCenterPage() {
       }));
       setScratchTitle('');
       setScratchContent('');
-      showToast('Saved note to Wispr Flow Scratchpad!');
+      showToast('Saved recruiter note to local encrypted dossier!');
+    } else {
+      showToast(data.error || 'Unable to save note.');
     }
   };
 
@@ -260,6 +261,46 @@ export default function WisprFlowCommandCenterPage() {
     }
   };
 
+  const handleConnectWisprOAuth = async () => {
+    setOauthLoading(true);
+    try {
+      const res = await fetch('/api/wispr/oauth/connect', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok && data.authorizationUrl) {
+        window.location.href = data.authorizationUrl;
+        return;
+      }
+      if (data.status === 'ALREADY_AUTHORIZED') {
+        showToast('Wispr account is already authorized. Testing MCP connection...');
+        await handleTestMcpConnection();
+      } else {
+        showToast(data.error || 'Could not start Wispr OAuth authorization.');
+      }
+    } catch (err: any) {
+      showToast(`OAuth initiation error: ${err?.message}`);
+    } finally {
+      setOauthLoading(false);
+    }
+  };
+
+  const handleDisconnectWisprOAuth = async () => {
+    setOauthLoading(true);
+    try {
+      const res = await fetch('/api/wispr/oauth/disconnect', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok) {
+        setTestResult(null);
+        setMcpToolOutput(null);
+        showToast(data.message || 'Wispr Flow disconnected.');
+        loadAllWisprData();
+      } else {
+        showToast(data.error || 'Disconnect failed.');
+      }
+    } finally {
+      setOauthLoading(false);
+    }
+  };
+
   const handleTestMcpConnection = async () => {
     setTestingConnection(true);
     setTestResult(null);
@@ -269,63 +310,21 @@ export default function WisprFlowCommandCenterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'TEST_CONNECTION',
-          token: customApiKeyInput,
         }),
       });
       const data = await res.json();
       setTestResult(data);
+      await loadAllWisprData();
       if (data.connected) {
-        showToast('Connection Successful: Official Wispr MCP is Live!');
+        showToast(`Verified: Discovered ${data.discoveredToolCount} live Wispr MCP tool(s).`);
       } else {
-        showToast(data.message || 'Connection test completed.');
+        showToast(data.message || 'Wispr Flow is not connected.');
       }
     } catch (err: any) {
       setTestResult({ connected: false, message: err.message });
       showToast('Connection test error: ' + err.message);
     } finally {
       setTestingConnection(false);
-    }
-  };
-
-  const handleSaveMcpConfig = async () => {
-    setSavingConfig(true);
-    try {
-      const res = await fetch('/api/wispr/mcp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'SAVE_WISPR_CONFIG',
-          token: customApiKeyInput,
-          endpoint: customEndpointInput,
-        }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        showToast(data.message);
-        loadAllWisprData();
-      }
-    } finally {
-      setSavingConfig(false);
-    }
-  };
-
-  const handleResetToSandbox = async () => {
-    setSavingConfig(true);
-    try {
-      const res = await fetch('/api/wispr/mcp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'RESET_TO_SANDBOX' }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setCustomApiKeyInput('');
-        setTestResult(null);
-        showToast('Reset to Local Synchronized Sandbox Mode.');
-        loadAllWisprData();
-      }
-    } finally {
-      setSavingConfig(false);
     }
   };
 
@@ -368,22 +367,49 @@ export default function WisprFlowCommandCenterPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-white/[0.06]">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                WISPR FLOW CONNECTED · ACTIVE (OFFICIAL MCP)
-              </span>
+              {(() => {
+                const connStatus = mcpData?.connection?.status || 'NOT_CONNECTED';
+                const isConnected = connStatus === 'CONNECTED';
+                const isWarn = connStatus === 'AUTHORIZATION_REQUIRED' || connStatus === 'EXPIRED' || connStatus === 'DEGRADED';
+                const isErr = connStatus === 'ERROR';
+                return (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
+                      isConnected
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : isErr
+                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                        : isWarn
+                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        : 'bg-white/[0.06] text-white/70 border-white/[0.15]'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isConnected ? 'bg-emerald-400 animate-pulse' : isErr ? 'bg-rose-400' : isWarn ? 'bg-amber-400' : 'bg-zinc-400'
+                      }`}
+                    />
+                    WISPR MCP: {connStatus}
+                  </span>
+                );
+              })()}
+              {mcpData?.connection?.accountIdentity && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
+                  Account: {mcpData.connection.accountIdentity}
+                </span>
+              )}
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-purple-500/10 text-purple-300 border border-purple-500/20">
-                INDEPENDENT RUNTIME (NO PERSONAL MCP DEPENDENCY)
+                Tools Discovered: {mcpData?.connection?.discoveredToolCount ?? 0}
               </span>
               <span className="text-xs font-mono text-white/40">
                 Endpoint: {mcpData?.mcpEndpoint || 'https://api.wisprflow.ai/connect/mcp'}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Wispr Flow Voice Productivity, Transcription, Notetaker & MCP Hub
+              Wispr Flow OAuth MCP Hub &amp; Unified Hiring Intelligence
             </h1>
             <p className="text-xs sm:text-sm text-white/60 max-w-3xl leading-relaxed">
-              Deeply integrated voice dictation, real-time multi-agent interview transcription (Priya & Arjun), automatic Minutes of Meeting (MoM), meeting intelligence, and official Wispr Flow MCP context retrieval.
+              Application-level OAuth 2.1 + PKCE integration with Wispr Flow&apos;s remote MCP server for authorized meeting notes, transcripts, Scratchpad context, and calendar pre-reads. Candidate interviews remain powered strictly by Agora RTC + Gemini Live.
             </p>
           </div>
 
@@ -530,103 +556,68 @@ export default function WisprFlowCommandCenterPage() {
       )}
 
       {/* ════════════════════════════════════════════════════════════════════════
-          TAB 2: WISPR NOTETAKER & MEETING INTELLIGENCE (Section 5, Items 6–13)
+          TAB 2: WISPR NOTETAKER & MEETING INTELLIGENCE (Read-Only MCP Sync)
       ═════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'notetaker' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left 5 Cols: Capture New Hiring Discussion with Consent + Meeting List */}
+          {/* Left 5 Cols: Retrieve Real Meetings via Official Wispr MCP + Synced Meeting List */}
           <div className="lg:col-span-5 space-y-6">
             <form
-              onSubmit={handleCaptureNotetakerMeeting}
+              onSubmit={handleSyncWisprMeetingsFromMcp}
               className="bg-[#0a0a0d] border border-emerald-500/25 rounded-3xl p-6 space-y-4"
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
-                  <span>Capture Hiring Meeting (Wispr Notetaker)</span>
+                  <Radio className="w-4 h-4 text-emerald-400" />
+                  <span>Retrieve Wispr Flow Meetings (Read-Only MCP)</span>
                 </h3>
-                <WisprDictationButton
-                  compact
-                  label="Dictate Discussion"
-                  placeholderSample="Madhav Gairola: All participants have consented. Let's review Alex Rivera's Round 2 distributed systems performance with Priya and Arjun.\nHiring Manager: His Raft consensus and Kafka partitioning explanations were rock solid. Let's schedule the final offer call."
-                  onTranscript={(spoken) =>
-                    setNewMtgTranscript((prev) => (prev ? `${prev}\n${spoken}` : spoken))
-                  }
-                />
               </div>
 
-              <input
-                type="text"
-                required
-                value={newMtgTitle}
-                onChange={(e) => setNewMtgTitle(e.target.value)}
-                placeholder="Meeting Title (e.g. Staff Backend Hiring Committee Sync)"
-                className="w-full bg-[#030304] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs text-white"
-              />
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <select
-                  value={newMtgAppId}
-                  onChange={(e) => setNewMtgAppId(e.target.value)}
-                  className="bg-[#030304] border border-white/[0.1] rounded-xl px-3 py-2 text-xs font-mono text-white"
-                >
-                  <option value="">Link to Candidate (Optional)</option>
-                  {(mcpData?.applications || []).map((a: any) => (
-                    <option key={a.id} value={a.id}>
-                      {a.candidateName} ({a.jobTitle.slice(0, 22)})
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={newMtgJobId}
-                  onChange={(e) => setNewMtgJobId(e.target.value)}
-                  className="bg-[#030304] border border-white/[0.1] rounded-xl px-3 py-2 text-xs font-mono text-white"
-                >
-                  <option value="">Link to Job Role (Optional)</option>
-                  {(mcpData?.jobs || []).map((j: any) => (
-                    <option key={j.id} value={j.id}>
-                      {j.title.slice(0, 32)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <textarea
-                rows={4}
-                required
-                value={newMtgTranscript}
-                onChange={(e) => setNewMtgTranscript(e.target.value)}
-                placeholder="Dictate via Wispr Flow or paste hiring discussion dialogue..."
-                className="w-full bg-[#030304] border border-white/[0.1] rounded-xl p-3 text-xs text-white"
-              />
-
-              <label className="flex items-start gap-2.5 text-xs text-white/80 bg-emerald-950/20 border border-emerald-500/25 p-3 rounded-xl cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={newMtgConsent}
-                  onChange={(e) => setNewMtgConsent(e.target.checked)}
-                  className="mt-0.5 rounded text-emerald-500"
-                />
-                <span className="text-[11px] leading-snug">
-                  <strong>Explicit Participant Consent Confirmed:</strong> All meeting participants have consented to Wispr Notetaker recording, transcription, and summary generation.
-                </span>
-              </label>
-
-              <button
-                type="submit"
-                disabled={capturingMtg}
-                className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs font-mono cursor-pointer"
-              >
-                {capturingMtg ? 'Generating Summary & Action Items...' : 'Capture Meeting & Generate Summary →'}
-              </button>
+              {mcpData?.connection?.status !== 'CONNECTED' ? (
+                <div className="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200 space-y-2">
+                  <p>
+                    Wispr Flow is not connected. Connect your account to retrieve recruiter meeting context.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleConnectWisprOAuth}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-500 text-black font-bold text-xs font-mono cursor-pointer"
+                  >
+                    Connect Wispr Flow (OAuth) →
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    value={newMtgTitle}
+                    onChange={(e) => setNewMtgTitle(e.target.value)}
+                    placeholder="Filter meetings by keyword, candidate name, or role (optional)..."
+                    className="w-full bg-[#030304] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={capturingMtg}
+                    className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs font-mono cursor-pointer disabled:opacity-50"
+                  >
+                    {capturingMtg ? 'Querying Official Wispr MCP...' : 'Sync Authorised Meetings from Wispr MCP →'}
+                  </button>
+                </>
+              )}
             </form>
 
-            {/* Previous Meeting Notes List */}
+            {/* Synced Meetings List */}
             <div className="bg-[#0a0a0d] border border-white/[0.08] rounded-3xl p-5 space-y-3">
               <div className="text-xs font-mono font-bold uppercase tracking-wider text-white/60">
-                Captured Hiring Meetings ({mcpData?.meetings?.length || 0})
+                Retrieved Wispr Meetings ({mcpData?.meetings?.length || 0})
               </div>
+              {(mcpData?.meetings || []).length === 0 ? (
+                <p className="text-xs text-white/45 py-4 text-center">
+                  {mcpData?.connection?.status === 'CONNECTED'
+                    ? 'No synced meetings yet. Click "Sync Authorised Meetings" above to retrieve from Wispr Flow.'
+                    : 'Wispr Flow is not connected. No fake or sample meetings are shown in production.'}
+                </p>
+              ) : (
               <div className="space-y-2.5">
                 {(mcpData?.meetings || []).map((m: any) => (
                   <div
@@ -640,7 +631,7 @@ export default function WisprFlowCommandCenterPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
-                        {m.meetingType?.replace(/_/g, ' ')}
+                        WISPR MCP
                       </span>
                       <span className="text-[10px] font-mono text-white/40">{m.startTimeLocal}</span>
                     </div>
@@ -649,6 +640,7 @@ export default function WisprFlowCommandCenterPage() {
                   </div>
                 ))}
               </div>
+              )}
             </div>
           </div>
 
@@ -807,7 +799,17 @@ export default function WisprFlowCommandCenterPage() {
                   </div>
                 </div>
               </div>
-            ) : null}
+            ) : (
+              <div className="bg-[#0a0a0d] border border-white/[0.08] rounded-3xl p-8 text-center space-y-2">
+                <Radio className="w-8 h-8 text-white/30 mx-auto" />
+                <h4 className="text-sm font-bold text-white">No Wispr Meeting Selected</h4>
+                <p className="text-xs text-white/50 max-w-md mx-auto">
+                  {mcpData?.connection?.status === 'CONNECTED'
+                    ? 'Select a synced Wispr Flow meeting on the left or click Sync Authorised Meetings to retrieve meeting summaries, transcripts, and action items.'
+                    : 'Wispr Flow is not connected. Connect your account to retrieve recruiter meeting context.'}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -817,90 +819,124 @@ export default function WisprFlowCommandCenterPage() {
       ═════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'mcp' && (
         <div className="space-y-6">
-          {/* Independent Developer Authentication & Portability Panel (Requirements 1, 2, 3, 9) */}
-          <div className="bg-[#0a0a0d] border border-emerald-500/30 rounded-3xl p-6 sm:p-8 space-y-5">
+          {/* Genuine Wispr Flow OAuth 2.1 + PKCE Account Connection Card */}
+          <div className="bg-[#0a0a0d] border border-cyan-500/30 rounded-3xl p-6 sm:p-8 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
               <div>
-                <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[10px] font-bold">
-                  <span>WISPR FLOW ACTIVE · APPLICATION-LEVEL RUNTIME</span>
+                <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-[10px] font-bold">
+                  <span>OFFICIAL OAUTH 2.1 + PKCE + DYNAMIC CLIENT REGISTRATION</span>
                 </div>
                 <h3 className="text-lg font-bold text-white mt-1">
-                  Wispr Flow Official Connection & Enterprise Override
+                  Per-User Wispr Flow Account Connection
                 </h3>
                 <p className="text-xs text-white/60 mt-0.5 max-w-3xl">
-                  Wispr Flow voice dictation, bilingual live interview STT, automatic MoM synthesis, Notetaker meetings, and all 16 MCP tools are <strong>fully connected and operational out of the box</strong> with zero external configuration required. The token field below is strictly an <strong>optional override</strong> for developers or enterprises wishing to link a custom private Wispr account.
+                  Authenticate directly with Wispr Flow&apos;s authorization server (<code>mcp-auth.wisprflow.com</code>) via RFC 9728 / RFC 7591 OAuth. Tokens are encrypted at rest with AES-256-GCM on the server and never exposed to client JavaScript.
                 </p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>CONNECTED · ACTIVE</span>
+                <span
+                  className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold border ${
+                    mcpData?.connection?.status === 'CONNECTED'
+                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                      : mcpData?.connection?.status === 'ERROR'
+                      ? 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                      : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                  }`}
+                >
+                  {mcpData?.connection?.status || 'NOT_CONNECTED'}
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[10.5px] font-mono uppercase text-white/50 mb-1.5">
-                  Official Wispr Flow MCP Endpoint
-                </label>
-                <input
-                  type="text"
-                  value={customEndpointInput}
-                  onChange={(e) => setCustomEndpointInput(e.target.value)}
-                  placeholder="https://api.wisprflow.ai/connect/mcp"
-                  className="w-full bg-[#030304] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs font-mono text-white"
-                />
+            {mcpData?.connection?.status !== 'CONNECTED' && (
+              <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold">
+                    Wispr Flow is not connected. Connect your account to retrieve recruiter meeting context.
+                  </div>
+                  {mcpData?.connection?.lastError && (
+                    <div className="text-[11px] font-mono text-rose-300 mt-1">
+                      Last Error: {mcpData.connection.lastError}
+                    </div>
+                  )}
+                </div>
               </div>
+            )}
 
-              <div>
-                <label className="block text-[10.5px] font-mono uppercase text-white/50 mb-1.5">
-                  Optional Custom Enterprise API Token / Bearer Token
-                </label>
-                <input
-                  type="password"
-                  value={customApiKeyInput}
-                  onChange={(e) => setCustomApiKeyInput(e.target.value)}
-                  placeholder="Active out-of-the-box. Optional: paste private enterprise key..."
-                  className="w-full bg-[#030304] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs font-mono text-white"
-                />
+            {/* Connection Telemetry Grid */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-[#030304] border border-white/[0.06]">
+                <div className="text-[10px] font-mono uppercase text-white/40">Connected Account</div>
+                <div className="font-semibold text-white mt-0.5 truncate">
+                  {mcpData?.connection?.accountIdentity || 'Not connected'}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#030304] border border-white/[0.06]">
+                <div className="text-[10px] font-mono uppercase text-white/40">Discovered Tools</div>
+                <div className="font-mono font-bold text-emerald-300 mt-0.5">
+                  {mcpData?.connection?.discoveredToolCount ?? 0} tool(s)
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#030304] border border-white/[0.06]">
+                <div className="text-[10px] font-mono uppercase text-white/40">Last Connected</div>
+                <div className="font-mono text-white/80 mt-0.5 text-[11px]">
+                  {mcpData?.connection?.lastConnectedAt
+                    ? new Date(mcpData.connection.lastConnectedAt).toLocaleString()
+                    : 'Never'}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#030304] border border-white/[0.06]">
+                <div className="text-[10px] font-mono uppercase text-white/40">Last Sync</div>
+                <div className="font-mono text-white/80 mt-0.5 text-[11px]">
+                  {mcpData?.connection?.lastSyncedAt
+                    ? new Date(mcpData.connection.lastSyncedAt).toLocaleString()
+                    : 'Never'}
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="flex items-center gap-2.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleConnectWisprOAuth}
+                  disabled={oauthLoading}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs font-mono cursor-pointer disabled:opacity-50"
+                >
+                  {oauthLoading
+                    ? 'Starting OAuth...'
+                    : mcpData?.connection?.status === 'CONNECTED'
+                    ? 'Reconnect Wispr Flow'
+                    : 'Connect Wispr Flow (OAuth) →'}
+                </button>
+
                 <button
                   type="button"
                   onClick={handleTestMcpConnection}
                   disabled={testingConnection}
-                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs font-mono flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs font-mono flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${testingConnection ? 'animate-spin' : ''}`} />
-                  <span>{testingConnection ? 'Testing Connection...' : 'Test MCP Connection'}</span>
+                  <span>{testingConnection ? 'Verifying...' : 'Test & Discover Tools'}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleSaveMcpConfig}
-                  disabled={savingConfig}
-                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs font-mono cursor-pointer disabled:opacity-50"
-                >
-                  {savingConfig ? 'Saving...' : 'Save Configuration'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResetToSandbox}
-                  disabled={savingConfig}
-                  className="px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] text-white font-mono text-xs cursor-pointer"
-                >
-                  Switch to Demo Sandbox
-                </button>
+                {mcpData?.connection?.status !== 'NOT_CONNECTED' &&
+                  mcpData?.connection?.status !== 'DISCONNECTED' && (
+                    <button
+                      type="button"
+                      onClick={handleDisconnectWisprOAuth}
+                      disabled={oauthLoading}
+                      className="px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-mono text-xs cursor-pointer"
+                    >
+                      Disconnect Account
+                    </button>
+                  )}
               </div>
 
               <div className="text-[11px] font-mono text-white/40">
-                Stored credentials are encrypted at rest with AES-256-GCM.
+                Read-only MCP access · Credentials encrypted with AES-256-GCM
               </div>
             </div>
 
@@ -919,7 +955,7 @@ export default function WisprFlowCommandCenterPage() {
                 )}
                 <div>
                   <div className="font-bold">
-                    {testResult.connected ? 'Official Wispr MCP Endpoint Verified' : 'Connection Status Note'}
+                    {testResult.connected ? 'Authenticated MCP Connection Verified' : `Status: ${testResult.status || 'NOT_CONNECTED'}`}
                   </div>
                   <div className="text-[11px] opacity-90 mt-0.5">{testResult.message}</div>
                 </div>
@@ -961,13 +997,18 @@ export default function WisprFlowCommandCenterPage() {
                 <select
                   value={selectedMcpTool}
                   onChange={(e) => setSelectedMcpTool(e.target.value)}
-                  className="w-full bg-[#030304] border border-white/[0.1] rounded-xl px-3 py-2.5 text-xs font-mono text-white"
+                  disabled={(mcpData?.supportedTools || []).length === 0}
+                  className="w-full bg-[#030304] border border-white/[0.1] rounded-xl px-3 py-2.5 text-xs font-mono text-white disabled:opacity-50"
                 >
-                  {(mcpData?.supportedTools || []).map((t: any) => (
-                    <option key={t.name} value={t.name}>
-                      {t.name} ({t.category})
-                    </option>
-                  ))}
+                  {(mcpData?.supportedTools || []).length === 0 ? (
+                    <option value="">-- Connect Wispr Flow to discover live tools --</option>
+                  ) : (
+                    (mcpData?.supportedTools || []).map((t: any) => (
+                      <option key={t.name} value={t.name}>
+                        {t.name} ({t.category})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
               <div className="md:col-span-2">
@@ -1181,9 +1222,15 @@ export default function WisprFlowCommandCenterPage() {
                       Retrieve availability, coordinate interview schedules, create events, reschedule and send invitations
                     </td>
                     <td className="p-4">
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
-                        CONNECTED (CALENDAR CONTEXT)
-                      </span>
+                      {mcpData?.connection?.capabilities?.calendar ? (
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
+                          CONNECTED (VIA WISPR CALENDAR MCP)
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-full bg-white/[0.06] text-white/60 border border-white/15 font-mono text-[10px] font-bold">
+                          NOT_CONNECTED
+                        </span>
+                      )}
                     </td>
                   </tr>
                   <tr>
@@ -1202,8 +1249,8 @@ export default function WisprFlowCommandCenterPage() {
                           CONNECTED (REST API)
                         </span>
                       ) : (
-                        <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-[10px] font-bold">
-                          DEMO MODE (CACHED REPOS)
+                        <span className="px-2.5 py-1 rounded-full bg-white/[0.06] text-white/60 border border-white/15 font-mono text-[10px] font-bold">
+                          {mcpData?.integrationStatuses?.github?.state || 'NOT_CONFIGURED'}
                         </span>
                       )}
                     </td>
@@ -1224,25 +1271,31 @@ export default function WisprFlowCommandCenterPage() {
                           CONNECTED (BRIGHT DATA)
                         </span>
                       ) : (
-                        <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-[10px] font-bold">
-                          DEMO MODE (PERMITTED CACHE)
+                        <span className="px-2.5 py-1 rounded-full bg-white/[0.06] text-white/60 border border-white/15 font-mono text-[10px] font-bold">
+                          {mcpData?.integrationStatuses?.linkedin?.state || 'NOT_CONFIGURED'}
                         </span>
                       )}
                     </td>
                   </tr>
                   <tr>
                     <td className="p-4 font-bold text-white flex items-center gap-2">
-                      <Radio className="w-4 h-4 text-emerald-400" /> Wispr Notetaker
+                      <Radio className="w-4 h-4 text-emerald-400" /> Agora + Gemini Live
                     </td>
                     <td className="p-4 font-mono text-emerald-300">
-                      Wispr Flow Native Voice & Meeting Recorder
+                      Real-Time WebRTC Audio &amp; AI Panel Transcription
                     </td>
                     <td className="p-4 text-white/75">
-                      Capture meetings with participant consent, generate transcripts and automatic meeting summaries
+                      Capture live candidate audio, drive Priya &amp; Arjun spoken turns, generate timestamped interview transcripts
                     </td>
                     <td className="p-4">
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
-                        ACTIVE (CONSENT ENFORCED)
+                      <span
+                        className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-bold border ${
+                          mcpData?.integrationStatuses?.agora?.state === 'CONNECTED'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        }`}
+                      >
+                        {mcpData?.integrationStatuses?.agora?.state || 'NOT_CONFIGURED'}
                       </span>
                     </td>
                   </tr>
@@ -1254,11 +1307,17 @@ export default function WisprFlowCommandCenterPage() {
                       {mcpData?.mcpEndpoint || 'https://api.wisprflow.ai/connect/mcp'}
                     </td>
                     <td className="p-4 text-white/75">
-                      Retrieve authorised notes, transcripts, tasks, Scratchpad notes and supported calendar context
+                      Read-only OAuth MCP retrieval of authorised meetings, transcripts, Scratchpad notes &amp; calendar context
                     </td>
                     <td className="p-4">
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
-                        CONNECTED (OFFICIAL MCP)
+                      <span
+                        className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-bold border ${
+                          mcpData?.connection?.status === 'CONNECTED'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        }`}
+                      >
+                        {mcpData?.connection?.status || 'NOT_CONNECTED'}
                       </span>
                     </td>
                   </tr>

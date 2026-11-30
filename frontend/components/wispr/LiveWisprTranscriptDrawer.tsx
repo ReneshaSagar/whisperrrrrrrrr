@@ -133,7 +133,7 @@ export default function LiveWisprTranscriptDrawer({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-300">
-              Wispr Flow Live Transcript
+              Live Transcript · Agora + Gemini STT
             </span>
           </div>
           <button

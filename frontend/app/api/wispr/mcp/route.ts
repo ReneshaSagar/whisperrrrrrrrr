@@ -1,26 +1,63 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { saveDb } from '@/lib/db';
 import { ensureWisprStore, appendWisprAuditLog } from '@/lib/wispr/store';
 import {
   OFFICIAL_WISPR_MCP_ENDPOINT,
-  WISPR_MCP_SUPPORTED_TOOLS,
   callOfficialWisprMcpServer,
-  executeSynchronizedWisprMcpTool,
   formatUtcToLocalTime,
   testOfficialWisprMcpConnection,
 } from '@/lib/wispr/mcpClient';
+import { getWisprConnectionSummary } from '@/lib/wispr/authManager';
+import {
+  authorizeAction,
+  checkRateLimit,
+  getClientIp,
+  resolveRecruiterContext,
+} from '@/lib/security/session';
 import { normalizeTechnicalTranscript } from '@/lib/wispr/security';
-import { WisprNotetakerMeeting, WisprScratchpadNote } from '@/lib/wispr/types';
+
+export const runtime = 'nodejs';
+
+const McpPostSchema = z.object({
+  action: z.enum([
+    'TEST_CONNECTION',
+    'DISCOVER_TOOLS',
+    'CALL_MCP_TOOL',
+    'LINK_MEETING_TO_RECORD',
+    'TOGGLE_TASK_STATUS',
+    'SAVE_RECRUITER_NOTE',
+  ]),
+  toolName: z.string().optional(),
+  args: z.record(z.string(), z.any()).optional(),
+  meetingId: z.string().optional(),
+  linkedApplicationId: z.string().optional(),
+  linkedJobId: z.string().optional(),
+  taskId: z.string().optional(),
+  title: z.string().optional(),
+  content: z.string().optional(),
+});
 
 export async function GET(req: NextRequest) {
   try {
+    const ctx = resolveRecruiterContext(req);
+    const perm = authorizeAction(ctx, 'VIEW_TRANSCRIPT');
+    if (!perm.allowed) {
+      return NextResponse.json({ ok: false, error: perm.reason }, { status: 403 });
+    }
+
     const { db } = ensureWisprStore();
     const { searchParams } = new URL(req.url);
     const query = (searchParams.get('query') || '').toLowerCase().trim();
     const applicationId = searchParams.get('applicationId');
     const jobId = searchParams.get('jobId');
 
-    let meetings = [...(db.wisprNotetakerMeetings || [])];
+    const connectionSummary = getWisprConnectionSummary(ctx.organizationId, ctx.userId);
+
+    // Tenant & user isolated Wispr meetings synced from genuine MCP calls
+    let meetings = (db.wisprMeetings || []).filter(
+      (m) => m.organizationId === ctx.organizationId && m.userId === ctx.userId
+    );
     if (applicationId) {
       meetings = meetings.filter(
         (m) => m.linkedApplicationId === applicationId || !m.linkedApplicationId
@@ -33,72 +70,109 @@ export async function GET(req: NextRequest) {
       meetings = meetings.filter(
         (m) =>
           m.title.toLowerCase().includes(query) ||
-          m.summary.toLowerCase().includes(query) ||
-          m.transcript.some((t) => t.text.toLowerCase().includes(query))
+          (m.summary || '').toLowerCase().includes(query)
       );
     }
 
-    const meetingTasks = (db.wisprNotetakerMeetings || []).flatMap((m) =>
-      (m.actionItems || []).map((a) => ({
-        ...a,
-        meetingId: m.id,
-        meetingTitle: m.title,
-        linkedApplicationId: m.linkedApplicationId,
-        linkedJobId: m.linkedJobId,
-      }))
+    // Only notes scoped to this org/user
+    const notes = (db.wisprNotes || []).filter(
+      (n) => n.organizationId === ctx.organizationId && n.userId === ctx.userId
+    );
+    const calendarEvents = (db.wisprCalendarEventsNormalized || []).filter(
+      (e) => e.organizationId === ctx.organizationId && e.userId === ctx.userId
+    );
+    const actionItems = (db.actionItems || []).filter(
+      (a) => a.organizationId === ctx.organizationId
     );
 
-    const activeApiKey = (db.wisprSettings as any)?.customApiKey || process.env.WISPR_MCP_TOKEN || process.env.WISPR_FLOW_API_KEY;
+    const hasEmail = Boolean(
+      process.env.RESEND_API_KEY || (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD)
+    );
+    const hasAgora = Boolean(
+      process.env.AGORA_APP_ID &&
+        process.env.AGORA_APP_CERTIFICATE &&
+        process.env.AGORA_CUSTOMER_ID &&
+        process.env.AGORA_CUSTOMER_SECRET
+    );
+    const hasGemini = Boolean(
+      process.env.GEMINI_API_KEY ||
+        process.env.GEMINI_DIRECT_API_KEY ||
+        process.env.REQUESTY_API_KEY ||
+        process.env.OPENAI_API_KEY
+    );
+
     const integrationStatuses = {
       wisprMcp: {
-        state: 'CONNECTED',
-        endpoint: (db.wisprSettings as any)?.customEndpoint || OFFICIAL_WISPR_MCP_ENDPOINT,
-        hasToken: Boolean(activeApiKey),
-        mode: activeApiKey ? 'Live Official Wispr MCP' : 'Application-Level Wispr Flow (Zero Config)',
+        state: connectionSummary.status,
+        endpoint: connectionSummary.mcpEndpoint,
+        connected: connectionSummary.status === 'CONNECTED',
+        discoveredToolCount: connectionSummary.discoveredToolCount,
+        accountIdentity: connectionSummary.accountIdentity,
+        lastConnectedAt: connectionSummary.lastConnectedAt,
+        lastSyncedAt: connectionSummary.lastSyncedAt,
+        lastError: connectionSummary.lastError,
       },
-      gmail: {
-        state: process.env.GMAIL_APP_PASSWORD || process.env.RESEND_API_KEY ? 'CONNECTED' : 'DEMO_MODE',
-        provider: process.env.RESEND_API_KEY ? 'Resend API' : process.env.GMAIL_USER ? 'Gmail SMTP' : 'Local Outbox (Demo)',
-      },
-      googleCalendar: {
-        state: 'CONNECTED',
-        provider: 'Wispr Calendar Context & GCal Synced',
-      },
-      github: {
-        state: process.env.GITHUB_TOKEN && process.env.MOCK_GITHUB_ENRICHMENT !== 'true' ? 'CONNECTED' : 'DEMO_MODE',
-        provider: process.env.GITHUB_TOKEN ? 'GitHub REST API' : 'Cached Candidate Repositories',
-      },
-      linkedin: {
-        state: process.env.BRIGHTDATA_API_TOKEN && process.env.MOCK_LINKEDIN_ENRICHMENT !== 'true' ? 'CONNECTED' : 'DEMO_MODE',
-        provider: process.env.BRIGHTDATA_API_TOKEN ? 'Bright Data Scraper API' : 'Permitted Candidate Cache',
+      agora: {
+        state: hasAgora ? 'CONNECTED' : 'NOT_CONFIGURED',
+        provider: hasAgora ? 'Agora RTC + MLLM SDK' : 'Missing AGORA_* credentials',
       },
       gemini: {
-        state: process.env.GEMINI_API_KEY ? 'CONNECTED' : 'DEMO_MODE',
-        provider: process.env.GEMINI_API_KEY ? 'Gemini 2.0 Live' : 'Deterministic Rubric Evaluator',
+        state: hasGemini ? 'CONNECTED' : 'NOT_CONFIGURED',
+        provider: hasGemini ? 'Gemini 2.0 / 2.5 Live' : 'Deterministic Rubric Evaluator Only',
+      },
+      gmail: {
+        state: hasEmail ? 'CONNECTED' : 'NOT_CONFIGURED',
+        provider: process.env.RESEND_API_KEY
+          ? 'Resend API'
+          : process.env.GMAIL_USER
+          ? 'Gmail SMTP'
+          : 'Unconfigured (local log only)',
+      },
+      github: {
+        state:
+          process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+            ? process.env.MOCK_GITHUB_ENRICHMENT === 'true'
+              ? 'DEMO_FIXTURE'
+              : 'CONNECTED'
+            : 'NOT_CONFIGURED',
+        provider:
+          process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+            ? 'GitHub REST API'
+            : 'Public / Unconfigured',
+      },
+      linkedin: {
+        state:
+          process.env.BRIGHTDATA_API_TOKEN
+            ? process.env.MOCK_LINKEDIN_ENRICHMENT === 'true'
+              ? 'DEMO_FIXTURE'
+              : 'CONNECTED'
+            : 'NOT_CONFIGURED',
+        provider: process.env.BRIGHTDATA_API_TOKEN
+          ? 'Bright Data Partner Scraper'
+          : 'Not configured',
       },
     };
 
     return NextResponse.json({
       ok: true,
-      mcpEndpoint: (db.wisprSettings as any)?.customEndpoint || OFFICIAL_WISPR_MCP_ENDPOINT,
+      mcpEndpoint: connectionSummary.mcpEndpoint || OFFICIAL_WISPR_MCP_ENDPOINT,
+      connection: connectionSummary,
       integrationStatuses,
-      hasCustomApiKey: Boolean((db.wisprSettings as any)?.customApiKey),
-      settings: db.wisprSettings,
-      supportedTools: WISPR_MCP_SUPPORTED_TOOLS,
+      supportedTools: connectionSummary.discoveredTools,
       meetings: meetings.map((m) => ({
         ...m,
-        startTimeLocal: formatUtcToLocalTime(m.startTime),
-        endTimeLocal: formatUtcToLocalTime(m.endTime),
+        startTimeLocal: m.startTime ? formatUtcToLocalTime(m.startTime) : undefined,
+        endTimeLocal: m.endTime ? formatUtcToLocalTime(m.endTime) : undefined,
       })),
-      scratchpadNotes: (db.wisprScratchpadNotes || []).map((n) => ({
+      scratchpadNotes: notes.map((n) => ({
         ...n,
         updatedAtLocal: formatUtcToLocalTime(n.updatedAt),
       })),
-      meetingTasks,
-      calendarEvents: (db.wisprCalendarEvents || []).map((e) => ({
+      meetingTasks: actionItems,
+      calendarEvents: calendarEvents.map((e) => ({
         ...e,
-        startTimeLocal: formatUtcToLocalTime(e.startTime),
-        endTimeLocal: formatUtcToLocalTime(e.endTime),
+        startTimeLocal: e.startTime ? formatUtcToLocalTime(e.startTime) : undefined,
+        endTimeLocal: e.endTime ? formatUtcToLocalTime(e.endTime) : undefined,
       })),
       candidates: db.candidates.map((c) => ({ id: c.id, name: c.name, email: c.email })),
       applications: db.applications.map((a) => {
@@ -112,6 +186,7 @@ export async function GET(req: NextRequest) {
         };
       }),
       jobs: db.jobs.map((j) => ({ id: j.id, title: j.title })),
+      settings: db.wisprSettings,
     });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
@@ -120,315 +195,192 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`wispr_mcp:${ip}`, 40, 60_000);
+    if (!limit.allowed) {
+      return NextResponse.json({ ok: false, error: 'Rate limit exceeded.' }, { status: 429 });
+    }
+
+    const ctx = resolveRecruiterContext(req);
+    const perm = authorizeAction(ctx, 'ACCESS_MCP');
+    if (!perm.allowed) {
+      return NextResponse.json({ ok: false, error: perm.reason }, { status: 403 });
+    }
+
+    const rawBody = await req.json();
+    const parsed = McpPostSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { ok: false, error: 'Invalid request payload', details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const body = parsed.data;
     const { db } = ensureWisprStore();
-    const activeRole = body.role || db.wisprSettings?.activeRole || 'LEAD_RECRUITER_ADMIN';
-    const action = body.action || 'CALL_MCP_TOOL';
+    const origin = new URL(req.url).origin;
 
-    // ── 0. TEST MCP CONNECTION / INDEPENDENT DEVELOPER AUTH (Multi-Dev & Portability) ──
-    if (action === 'TEST_CONNECTION') {
-      const testToken = (body.token || (db.wisprSettings as any)?.customApiKey || process.env.WISPR_MCP_TOKEN || process.env.WISPR_FLOW_API_KEY || '').trim();
-      const testResult = await testOfficialWisprMcpConnection(testToken);
-      appendWisprAuditLog(db, {
-        actorName: 'Madhav Gairola',
-        actorRole: activeRole,
+    if (body.action === 'TEST_CONNECTION' || body.action === 'DISCOVER_TOOLS') {
+      const result = await testOfficialWisprMcpConnection({
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        origin,
+      });
+
+      appendWisprAuditLog(db as any, {
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        actorName: ctx.name,
+        actorRole: ctx.role,
         accountBoundary: 'RECRUITER_ACCOUNT',
         action: 'MCP_CONTEXT_RETRIEVED',
         resourceType: 'MCP',
-        resourceId: testResult.endpoint,
-        details: `Tested official Wispr Flow MCP connection. Result: ${testResult.message}`,
+        resourceId: result.endpoint,
+        details: `Verified Wispr MCP connection status=${result.status} tools=${result.discoveredToolCount}`,
         encryptedAtRest: true,
       });
       saveDb(db);
-      return NextResponse.json({ ok: true, ...testResult });
-    }
 
-    if (action === 'SAVE_WISPR_CONFIG') {
-      if (!(db.wisprSettings as any)) db.wisprSettings = {} as any;
-      (db.wisprSettings as any).customApiKey = (body.token || '').trim();
-      if (body.endpoint) {
-        (db.wisprSettings as any).customEndpoint = body.endpoint.trim();
-      }
-      (db.wisprSettings as any).mcpMode = body.token ? 'LIVE_OFFICIAL_MCP' : 'LOCAL_SYNCHRONIZED_SANDBOX';
-
-      appendWisprAuditLog(db, {
-        actorName: 'Madhav Gairola',
-        actorRole: activeRole,
-        accountBoundary: 'RECRUITER_ACCOUNT',
-        action: 'SECURITY_SETTINGS_UPDATED',
-        resourceType: 'SETTINGS',
-        resourceId: 'wispr_config',
-        details: body.token
-          ? 'Configured independent developer Wispr Flow API key.'
-          : 'Reset Wispr Flow to local synchronized sandbox mode.',
-        encryptedAtRest: true,
-      });
-      saveDb(db);
       return NextResponse.json({
-        ok: true,
-        message: body.token
-          ? 'Wispr Flow credentials updated successfully.'
-          : 'Wispr Flow reset to local sandbox mode.',
-        mode: (db.wisprSettings as any).mcpMode,
+        ...result,
+        connection: getWisprConnectionSummary(ctx.organizationId, ctx.userId),
       });
     }
 
-    if (action === 'RESET_TO_SANDBOX') {
-      if (db.wisprSettings) {
-        delete (db.wisprSettings as any).customApiKey;
-        (db.wisprSettings as any).mcpMode = 'LOCAL_SYNCHRONIZED_SANDBOX';
-      }
-      appendWisprAuditLog(db, {
-        actorName: 'Madhav Gairola',
-        actorRole: activeRole,
-        accountBoundary: 'RECRUITER_ACCOUNT',
-        action: 'SECURITY_SETTINGS_UPDATED',
-        resourceType: 'SETTINGS',
-        resourceId: 'wispr_config',
-        details: 'Explicitly switched Wispr Flow back to offline synchronized sandbox mode.',
-        encryptedAtRest: true,
-      });
-      saveDb(db);
-      return NextResponse.json({ ok: true, message: 'Switched to local sandbox mode.' });
-    }
-
-    // ── 1. EXECUTE WISPR MCP TOOL (https://api.wisprflow.ai/connect/mcp) ──
-    if (action === 'CALL_MCP_TOOL') {
-      const toolName = body.toolName || 'search_meetings';
-      const args = body.args || {};
-      const activeApiKey = body.authToken || (db.wisprSettings as any)?.customApiKey || process.env.WISPR_MCP_TOKEN || process.env.WISPR_FLOW_API_KEY;
-
-      const officialRes = await callOfficialWisprMcpServer({
-        toolName,
-        args,
-        authToken: activeApiKey,
-        role: activeRole,
-      });
-
-      if (!officialRes.ok) {
-        return NextResponse.json({ ok: false, error: officialRes.error }, { status: 403 });
+    if (body.action === 'CALL_MCP_TOOL') {
+      if (!body.toolName) {
+        return NextResponse.json({ ok: false, error: 'toolName is required.' }, { status: 400 });
       }
 
-      const synchronizedResult = executeSynchronizedWisprMcpTool({
-        toolName,
-        args,
-        meetings: db.wisprNotetakerMeetings || [],
-        scratchpadNotes: db.wisprScratchpadNotes || [],
-        calendarEvents: db.wisprCalendarEvents || [],
+      const res = await callOfficialWisprMcpServer({
+        toolName: body.toolName,
+        args: body.args || {},
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        role: ctx.role,
+        origin,
       });
 
-      appendWisprAuditLog(db, {
-        actorName: 'Madhav Gairola',
-        actorRole: activeRole,
+      appendWisprAuditLog(db as any, {
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        actorName: ctx.name,
+        actorRole: ctx.role,
         accountBoundary: 'RECRUITER_ACCOUNT',
-        action: 'MCP_CONTEXT_RETRIEVED',
+        action: res.ok ? 'MCP_CONTEXT_RETRIEVED' : 'WISPR_OAUTH_ERROR',
         resourceType: 'MCP',
-        resourceId: `${OFFICIAL_WISPR_MCP_ENDPOINT}#${toolName}`,
-        details: `Invoked Wispr Flow MCP tool "${toolName}" with args ${JSON.stringify(args)}.`,
+        resourceId: `${res.endpoint}#${body.toolName}`,
+        details: res.ok
+          ? `Executed official Wispr MCP tool "${body.toolName}".`
+          : `MCP call "${body.toolName}" failed (${res.state}): ${res.error}`,
         encryptedAtRest: true,
       });
-
-      db.wisprSettings.mcpLastSyncedAt = new Date().toISOString();
       saveDb(db);
 
-      return NextResponse.json({
-        ok: true,
-        endpoint: OFFICIAL_WISPR_MCP_ENDPOINT,
-        toolName,
-        source: officialRes.source,
-        result: officialRes.data || synchronizedResult,
-      });
-    }
-
-    // ── 2. CAPTURE HIRING DISCUSSION VIA WISPR NOTETAKER WITH PARTICIPANT CONSENT ──
-    if (action === 'CAPTURE_NOTETAKER_MEETING') {
-      if (!body.consentGranted) {
+      if (!res.ok) {
+        const statusCode =
+          res.state === 'NOT_CONNECTED' ||
+          res.state === 'DISCONNECTED' ||
+          res.state === 'EXPIRED' ||
+          res.state === 'AUTHORIZATION_REQUIRED'
+            ? 401
+            : 502;
         return NextResponse.json(
           {
             ok: false,
-            error: 'Explicit participant consent is required before Wispr Notetaker can capture a hiring discussion.',
+            state: res.state,
+            endpoint: res.endpoint,
+            toolName: body.toolName,
+            error: res.error,
           },
-          { status: 400 }
+          { status: statusCode }
         );
       }
 
-      const rawTranscriptText = (body.transcriptText || '').trim();
-      const { normalizedText, technicalTerms } = normalizeTechnicalTranscript(rawTranscriptText);
-      const linkedApp = db.applications.find((a) => a.id === body.linkedApplicationId);
-      const linkedCand = db.candidates.find((c) => c.id === linkedApp?.candidateId);
-      const linkedJob =
-        db.jobs.find((j) => j.id === body.linkedJobId) ||
-        db.jobs.find((j) => j.id === linkedApp?.jobId);
-
-      // Parse dialogue lines into speaker turns
-      const rawLines = normalizedText
-        .split(/\n+/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-
-      const transcriptTurns =
-        rawLines.length > 0
-          ? rawLines.map((line, idx) => {
-              const colonIdx = line.indexOf(':');
-              const speaker =
-                colonIdx > 0 && colonIdx < 35 ? line.slice(0, colonIdx).trim() : idx % 2 === 0 ? 'Madhav Gairola' : 'Hiring Manager';
-              const text = colonIdx > 0 && colonIdx < 35 ? line.slice(colonIdx + 1).trim() : line;
-              return {
-                id: `nt_turn_${Date.now()}_${idx}`,
-                speaker,
-                timestamp: `0${Math.floor((idx * 35) / 60)}:${String((idx * 35) % 60).padStart(2, '0')}`,
-                text,
-              };
-            })
-          : [
-              {
-                id: `nt_turn_${Date.now()}_0`,
-                speaker: 'Madhav Gairola',
-                timestamp: '00:15',
-                text: `Reviewed hiring discussion for ${linkedCand?.name || 'Candidate'} (${
-                  linkedJob?.title || 'Engineering Requisition'
-                }). All participants confirmed recording consent.`,
-              },
-            ];
-
-      const autoSummary = `Wispr Notetaker Summary: Hiring discussion covering ${
-        linkedCand?.name ? `candidate ${linkedCand.name} for ` : ''
-      }${linkedJob?.title || 'engineering pipeline'}. Key technical areas discussed: ${
-        technicalTerms.length > 0 ? technicalTerms.join(', ') : 'system architecture, rubric calibration, and hiring timeline'
-      }. ${normalizedText.slice(0, 260)}${normalizedText.length > 260 ? '...' : ''}`;
-
-      const newMeeting: WisprNotetakerMeeting = {
-        id: `wispr_mtg_${Date.now()}`,
-        title:
-          body.title ||
-          `Hiring Committee Sync: ${linkedCand?.name || linkedJob?.title || 'Engineering Debrief'}`,
-        meetingType: body.meetingType || 'HIRING_DEBRIEF',
-        startTime: new Date(Date.now() - 1800 * 1000).toISOString(),
-        endTime: new Date().toISOString(),
-        participants: body.participants || [
-          { name: 'Madhav Gairola', email: 'madhav@plantralabs.com', role: 'Lead Talent Ops', consentGranted: true },
-          { name: 'Hiring Manager', email: 'hiring@plantralabs.com', role: 'Engineering Lead', consentGranted: true },
-        ],
-        consentGranted: true,
-        consentTimestamp: new Date().toISOString(),
-        linkedApplicationId: linkedApp?.id || undefined,
-        linkedJobId: linkedJob?.id || undefined,
-        linkedCandidateName: linkedCand?.name || undefined,
-        linkedJobTitle: linkedJob?.title || undefined,
-        conciseSummary: autoSummary.slice(0, 180),
-        summary: autoSummary,
-        keyDecisions: [
-          `Documented committee assessment for ${linkedCand?.name || linkedJob?.title || 'pipeline'}.`,
-          ...(technicalTerms.length > 0
-            ? [`Verified technical discussion points on ${technicalTerms.slice(0, 4).join(', ')}.`]
-            : []),
-        ],
-        actionItems: [
-          {
-            id: `act_nt_${Date.now()}_1`,
-            task:
-              body.customActionItem ||
-              `Follow up on hiring decision and update ATS status for ${
-                linkedCand?.name || linkedJob?.title || 'candidate'
-              }`,
-            owner: 'Madhav Gairola',
-            priority: 'HIGH',
-            status: 'PENDING',
-            linkedTopic: technicalTerms[0] || 'Hiring Decision',
-          },
-        ],
-        transcript: transcriptTurns,
-        folders: [{ id: 'fld_hiring_debriefs', name: 'Plantra Engineering Hiring Debriefs' }],
-        shareLink: `https://notes.wisprflow.ai/shared/wispr_mtg_${Date.now()}`,
-        source: 'WISPR_NOTETAKER',
-        shared: false,
-      };
-
-      db.wisprNotetakerMeetings.unshift(newMeeting);
-
-      appendWisprAuditLog(db, {
-        actorName: 'Madhav Gairola',
-        actorRole: activeRole,
-        accountBoundary: 'RECRUITER_ACCOUNT',
-        action: 'NOTETAKER_MEETING_CAPTURED',
-        resourceType: 'MEETING',
-        resourceId: newMeeting.id,
-        details: `Captured hiring discussion "${newMeeting.title}" with explicit participant consent via Wispr Notetaker.${
-          linkedApp ? ` Linked to Application #${linkedApp.id}.` : ''
-        }`,
-        encryptedAtRest: true,
-      });
-
-      saveDb(db);
       return NextResponse.json({
         ok: true,
-        meeting: {
-          ...newMeeting,
-          startTimeLocal: formatUtcToLocalTime(newMeeting.startTime),
-          endTimeLocal: formatUtcToLocalTime(newMeeting.endTime),
-        },
+        state: res.state,
+        endpoint: res.endpoint,
+        toolName: body.toolName,
+        source: 'LIVE_OFFICIAL_WISPR_MCP',
+        injectionWarning: res.injectionWarning,
+        result: res.structuredContent ?? res.data,
+        rawText: res.rawText,
       });
     }
 
-    // ── 3. CONNECT HIRING DISCUSSION TO CANDIDATE OR JOB RECORD (Requirement 13) ──
-    if (action === 'LINK_MEETING_TO_RECORD') {
-      const mtg = db.wisprNotetakerMeetings.find((m) => m.id === body.meetingId);
+    if (body.action === 'LINK_MEETING_TO_RECORD') {
+      const mtg = (db.wisprMeetings || []).find(
+        (m) =>
+          m.id === body.meetingId &&
+          m.organizationId === ctx.organizationId &&
+          m.userId === ctx.userId
+      );
       if (!mtg) {
-        return NextResponse.json({ ok: false, error: 'Meeting not found' }, { status: 404 });
+        return NextResponse.json(
+          { ok: false, error: 'Synced Wispr meeting not found for this user.' },
+          { status: 404 }
+        );
       }
-      const app = db.applications.find((a) => a.id === body.linkedApplicationId);
-      const cand = db.candidates.find((c) => c.id === app?.candidateId);
-      const job =
-        db.jobs.find((j) => j.id === body.linkedJobId) ||
-        db.jobs.find((j) => j.id === app?.jobId);
-
-      mtg.linkedApplicationId = app?.id || body.linkedApplicationId || undefined;
-      mtg.linkedJobId = job?.id || body.linkedJobId || undefined;
-      mtg.linkedCandidateName = cand?.name || mtg.linkedCandidateName;
-      mtg.linkedJobTitle = job?.title || mtg.linkedJobTitle;
-
+      if (body.linkedApplicationId !== undefined) mtg.linkedApplicationId = body.linkedApplicationId;
+      if (body.linkedJobId !== undefined) mtg.linkedJobId = body.linkedJobId;
+      mtg.updatedAt = new Date().toISOString();
       saveDb(db);
       return NextResponse.json({ ok: true, meeting: mtg });
     }
 
-    // ── 4. SAVE WISPR SCRATCHPAD NOTE ──
-    if (action === 'SAVE_SCRATCHPAD_NOTE') {
-      const { normalizedText, technicalTerms } = normalizeTechnicalTranscript(body.content || '');
-      const newNote: WisprScratchpadNote = {
-        id: `wispr_note_${Date.now()}`,
-        title: body.title || `Recruiter Voice Note (${new Date().toLocaleDateString()})`,
-        content: normalizedText,
-        updatedAt: new Date().toISOString(),
-        linkedApplicationId: body.linkedApplicationId || undefined,
-        linkedJobId: body.linkedJobId || undefined,
-        tags: technicalTerms.length > 0 ? technicalTerms.slice(0, 4) : ['Wispr Dictation', 'Recruiter Note'],
-        source: 'WISPR_VOICE_DICTATION',
-      };
-      db.wisprScratchpadNotes.unshift(newNote);
-      saveDb(db);
-      return NextResponse.json({
-        ok: true,
-        note: {
-          ...newNote,
-          updatedAtLocal: formatUtcToLocalTime(newNote.updatedAt),
-        },
-      });
-    }
-
-    // ── 5. TOGGLE MEETING ACTION ITEM STATUS ──
-    if (action === 'TOGGLE_TASK_STATUS') {
-      for (const mtg of db.wisprNotetakerMeetings) {
-        const task = mtg.actionItems.find((a) => a.id === body.taskId);
-        if (task) {
-          task.status = task.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
-          saveDb(db);
-          return NextResponse.json({ ok: true, task });
-        }
+    if (body.action === 'TOGGLE_TASK_STATUS') {
+      const task = (db.actionItems || []).find(
+        (t) => t.id === body.taskId && t.organizationId === ctx.organizationId
+      );
+      if (!task) {
+        return NextResponse.json({ ok: false, error: 'Action item not found.' }, { status: 404 });
       }
-      return NextResponse.json({ ok: false, error: 'Task not found' }, { status: 404 });
+      task.status = task.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
+      task.updatedAt = new Date().toISOString();
+      saveDb(db);
+      return NextResponse.json({ ok: true, task });
     }
 
-    return NextResponse.json({ ok: false, error: 'Unknown MCP action' }, { status: 400 });
+    if (body.action === 'SAVE_RECRUITER_NOTE') {
+      const notePerm = authorizeAction(ctx, 'DICTATE_FEEDBACK');
+      if (!notePerm.allowed) {
+        return NextResponse.json({ ok: false, error: notePerm.reason }, { status: 403 });
+      }
+      const content = (body.content || '').trim();
+      if (!content) {
+        return NextResponse.json({ ok: false, error: 'Note content is required.' }, { status: 400 });
+      }
+      const { normalizedText } = normalizeTechnicalTranscript(content);
+      const now = new Date().toISOString();
+      if (!db.wisprNotes) db.wisprNotes = [];
+      const newNote = {
+        id: `wn_local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        organizationId: ctx.organizationId,
+        userId: ctx.userId,
+        title: (body.title || 'Recruiter Context Note').trim(),
+        content: normalizedText,
+        source: 'RECRUITER_DICTATION' as const,
+        linkedApplicationId: body.linkedApplicationId,
+        linkedJobId: body.linkedJobId,
+        provenance: {
+          sourceSystem: 'RECRUITER_UI' as const,
+          sourceRecordId: `note_${Date.now()}`,
+          sourceDate: now,
+          speaker: ctx.name,
+          timestamp: now,
+          sourceType: 'RECRUITER_CONTEXT' as const,
+          retrievedAt: now,
+        },
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.wisprNotes.unshift(newNote);
+      saveDb(db);
+      return NextResponse.json({ ok: true, note: newNote });
+    }
+
+    return NextResponse.json({ ok: false, error: 'Unsupported action.' }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
   }

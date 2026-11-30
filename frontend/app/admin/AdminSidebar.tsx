@@ -1,5 +1,5 @@
 "use client";
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { 
@@ -25,6 +25,20 @@ export default function AdminSidebar({
   jobCount: number; 
 }) {
   const pathname = usePathname();
+  const [wisprStatus, setWisprStatus] = useState<string>('CHECKING...');
+
+  useEffect(() => {
+    fetch('/api/wispr/oauth/status')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && d.connection?.status) {
+          setWisprStatus(d.connection.status);
+        } else {
+          setWisprStatus('NOT_CONNECTED');
+        }
+      })
+      .catch(() => setWisprStatus('NOT_CONNECTED'));
+  }, [pathname]);
 
   const navItems = [
     {
@@ -166,8 +180,16 @@ export default function AdminSidebar({
                 <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Wispr Flow MCP</span>
               </div>
-              <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/25">
-                SYNCED
+              <span
+                className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                  wisprStatus === 'CONNECTED'
+                    ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25'
+                    : wisprStatus === 'ERROR' || wisprStatus === 'EXPIRED'
+                    ? 'text-rose-300 bg-rose-500/10 border-rose-500/25'
+                    : 'text-amber-300 bg-amber-500/10 border-amber-500/25'
+                }`}
+              >
+                {wisprStatus}
               </span>
             </div>
           </div>

@@ -2,9 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureWisprStore } from '@/lib/wispr/store';
 import { buildWisprTranscriptStatements } from '@/lib/wispr/intelligenceEngine';
 import { formatUtcToLocalTime } from '@/lib/wispr/mcpClient';
+import { authorizeAction, resolveRecruiterContext } from '@/lib/security/session';
+
+export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
   try {
+    const ctx = resolveRecruiterContext(req);
+    const perm = authorizeAction(ctx, 'VIEW_TRANSCRIPT');
+    if (!perm.allowed) {
+      return NextResponse.json({ ok: false, error: perm.reason }, { status: 403 });
+    }
+
     const { db } = ensureWisprStore();
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get('q') || '').toLowerCase().trim();
@@ -63,27 +72,23 @@ export async function GET(req: NextRequest) {
             );
           });
 
-    const meetingRecords = (db.wisprNotetakerMeetings || []).map((m) => ({
-      id: m.id,
-      recordType: 'RECRUITER_MEETING' as const,
-      title: m.title,
-      meetingType: m.meetingType,
-      linkedApplicationId: m.linkedApplicationId,
-      linkedCandidateName: m.linkedCandidateName,
-      linkedJobTitle: m.linkedJobTitle,
-      date: m.startTime,
-      dateLocal: formatUtcToLocalTime(m.startTime),
-      summary: m.summary,
-      conciseSummary: m.conciseSummary || m.summary,
-      matchingTurns: q
-        ? m.transcript.filter(
-            (t) =>
-              t.text.toLowerCase().includes(q) || t.speaker.toLowerCase().includes(q)
-          )
-        : m.transcript.slice(0, 3),
-      actionItems: m.actionItems,
-      shareLink: m.shareLink,
-    }));
+    const meetingRecords = (db.wisprMeetings || [])
+      .filter((m) => m.organizationId === ctx.organizationId && m.userId === ctx.userId)
+      .map((m) => ({
+        id: m.id,
+        recordType: 'RECRUITER_MEETING' as const,
+        title: m.title,
+        meetingType: 'WISPR_MCP',
+        linkedApplicationId: m.linkedApplicationId,
+        linkedCandidateName: m.linkedCandidateId,
+        linkedJobTitle: m.linkedJobId,
+        date: m.startTime || m.createdAt,
+        dateLocal: formatUtcToLocalTime(m.startTime || m.createdAt),
+        summary: m.summary || '',
+        conciseSummary: m.summary || '',
+        matchingTurns: [],
+        actionItems: [],
+      }));
 
     const filteredMeetings =
       sourceFilter === 'INTERVIEWS'

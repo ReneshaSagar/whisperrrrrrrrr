@@ -459,7 +459,253 @@ export interface EmailNotification {
   metadata?: Record<string, any>;
 }
 
+export type EvidenceClassificationType =
+  | 'CANDIDATE_DIRECT_EVIDENCE'
+  | 'INTERVIEWER_OBSERVATION'
+  | 'PANEL_DISCUSSION'
+  | 'RECRUITER_CONTEXT'
+  | 'JOB_REQUIREMENT'
+  | 'AI_INFERENCE';
+
+export interface SourceProvenance {
+  sourceSystem: 'AGORA_GEMINI_LIVE' | 'OMNIPANEL_ATS' | 'WISPR_MCP' | 'RECRUITER_UI' | 'AI_ORCHESTRATOR' | 'EMAIL_GATEWAY' | 'GITHUB' | 'LINKEDIN';
+  sourceRecordId: string;
+  sourceDate: string;
+  speaker?: string;
+  timestamp?: string;
+  sourceType: EvidenceClassificationType;
+  retrievedAt: string;
+  candidateId?: string;
+  jobId?: string;
+  confidence?: number;
+}
+
+export interface OrganizationRecord {
+  id: string;
+  name: string;
+  retentionPolicyDays: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserRecord {
+  id: string;
+  organizationId: string;
+  email: string;
+  name: string;
+  role: 'LEAD_RECRUITER_ADMIN' | 'HIRING_MANAGER' | 'TECHNICAL_INTERVIEWER' | 'READ_ONLY_AUDITOR';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InterviewSessionRecord {
+  id: string;
+  organizationId: string;
+  interviewId: string;
+  applicationId: string;
+  candidateId?: string;
+  jobId?: string;
+  agoraChannel: string;
+  status: 'CREATED' | 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'FAILED';
+  consentGranted: boolean;
+  consentTimestamp?: string;
+  startedAt: string;
+  completedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TranscriptSegmentRecord {
+  id: string;
+  organizationId: string;
+  interviewId: string;
+  sessionId: string;
+  round: string;
+  speaker: string;
+  speakerRole: 'CANDIDATE' | 'AI_INTERVIEWER' | 'HUMAN_INTERVIEWER' | 'SYSTEM';
+  text: string;
+  startTimestamp: string;
+  endTimestamp?: string;
+  language?: string;
+  source: 'AGORA_GEMINI_LIVE' | 'SERVER_AUDIO_STT' | 'BROWSER_SPEECH_FALLBACK';
+  confidence?: number;
+  createdAt: string;
+}
+
+export interface CompetencyRecord {
+  id: string;
+  evaluationId: string;
+  name: string;
+  jobRelevance: string;
+  evidence: Array<{
+    segmentId?: string;
+    quote: string;
+    speaker: string;
+    timestamp: string;
+    sourceType: EvidenceClassificationType;
+  }>;
+  score: number;
+  rationale: string;
+  confidence: number;
+  missingInformation: string[];
+  followUpQuestions: string[];
+}
+
+export interface InterviewEvaluationRecord {
+  id: string;
+  organizationId: string;
+  interviewId: string;
+  applicationId: string;
+  round: string;
+  competencies: CompetencyRecord[];
+  overallScore: number;
+  humanDecisionRequired: boolean;
+  approvedBy?: string;
+  approvedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type WisprConnectionStatus =
+  | 'NOT_CONNECTED'
+  | 'AUTHORIZATION_REQUIRED'
+  | 'CONNECTING'
+  | 'CONNECTED'
+  | 'DEGRADED'
+  | 'EXPIRED'
+  | 'DISCONNECTED'
+  | 'ERROR';
+
+export interface WisprConnectionRecord {
+  id: string;
+  organizationId: string;
+  userId: string;
+  status: WisprConnectionStatus;
+  mcpEndpoint: string;
+  issuer?: string;
+  accountIdentity?: string;
+  encryptedTokens?: any;
+  encryptedClientInfo?: any;
+  encryptedOAuthState?: any;
+  encryptedCodeVerifier?: any;
+  discoveredTools: Array<{
+    name: string;
+    description?: string;
+    inputSchema?: Record<string, any>;
+    category: 'MEETINGS' | 'TRANSCRIPTS' | 'NOTES' | 'CALENDAR' | 'OTHER';
+    readOnly: boolean;
+  }>;
+  lastConnectedAt?: string;
+  lastSyncedAt?: string;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WisprMeetingRecord {
+  id: string;
+  organizationId: string;
+  userId: string;
+  externalMeetingId: string;
+  title: string;
+  startTime?: string;
+  endTime?: string;
+  participants?: string[];
+  summary?: string;
+  linkedCandidateId?: string;
+  linkedApplicationId?: string;
+  linkedJobId?: string;
+  provenance: SourceProvenance;
+  rawEncryptedPayload?: any;
+  expiresAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WisprNoteRecord {
+  id: string;
+  organizationId: string;
+  userId: string;
+  externalNoteId?: string;
+  title: string;
+  content: string;
+  source: 'WISPR_MCP' | 'RECRUITER_DICTATION';
+  linkedCandidateId?: string;
+  linkedApplicationId?: string;
+  linkedJobId?: string;
+  provenance: SourceProvenance;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WisprCalendarEventRecord {
+  id: string;
+  organizationId: string;
+  userId: string;
+  externalEventId: string;
+  title: string;
+  startTime?: string;
+  endTime?: string;
+  attendees?: string[];
+  linkedCandidateId?: string;
+  linkedApplicationId?: string;
+  provenance: SourceProvenance;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HiringContextRecord {
+  id: string;
+  organizationId: string;
+  candidateId?: string;
+  applicationId?: string;
+  jobId?: string;
+  summary: string;
+  provenance: SourceProvenance;
+  verifiedLink: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActionItemRecord {
+  id: string;
+  organizationId: string;
+  title: string;
+  owner?: string;
+  dueDate?: string;
+  status: 'PENDING' | 'COMPLETED';
+  kind: 'CONFIRMED_TASK' | 'AI_INFERRED_SUGGESTION';
+  linkedCandidateId?: string;
+  linkedApplicationId?: string;
+  linkedJobId?: string;
+  provenance: SourceProvenance;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuditLogRecord {
+  id: string;
+  organizationId: string;
+  userId: string;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  details: string;
+  timestamp: string;
+}
+
+export interface IntegrationHealthEvent {
+  id: string;
+  subsystem: 'AGORA' | 'GEMINI' | 'TRANSCRIPTION' | 'DATABASE' | 'WISPR_MCP' | 'WISPR_OAUTH' | 'ORCHESTRATOR' | 'EVALUATOR';
+  status: 'OK' | 'DEGRADED' | 'ERROR';
+  message: string;
+  timestamp: string;
+}
+
 export interface Database {
+  schemaVersion?: number;
   companies: Company[];
   jobs: Job[];
   candidates: Candidate[];
@@ -468,9 +714,36 @@ export interface Database {
   blueprints: InterviewBlueprint[];
   emails?: EmailNotification[];
   interviewerPool?: CompanyInterviewerPool;
+  // Unified Enterprise Entities (Schema v2)
+  organizations?: OrganizationRecord[];
+  users?: UserRecord[];
+  interviewSessions?: InterviewSessionRecord[];
+  transcriptSegments?: TranscriptSegmentRecord[];
+  interviewEvaluations?: InterviewEvaluationRecord[];
+  competencies?: CompetencyRecord[];
+  wisprConnections?: WisprConnectionRecord[];
+  wisprMeetings?: WisprMeetingRecord[];
+  wisprNotes?: WisprNoteRecord[];
+  wisprCalendarEventsNormalized?: WisprCalendarEventRecord[];
+  hiringContexts?: HiringContextRecord[];
+  actionItems?: ActionItemRecord[];
+  auditLogs?: AuditLogRecord[];
+  integrationHealthLogs?: IntegrationHealthEvent[];
+  // Legacy Wispr compatibility fields (cleared of seeded fake data on v2 migration)
+  wisprSettings?: any;
+  wisprNotetakerMeetings?: any[];
+  wisprScratchpadNotes?: any[];
+  wisprCalendarEvents?: any[];
+  wisprRecruiterNotes?: any[];
+  wisprAuditLogs?: any[];
 }
 
 function resolveDbPath(): string {
+  const override = process.env.OMNIPANEL_DB_PATH?.trim() ||
+    (process.env.DATABASE_URL?.startsWith('file:') ? process.env.DATABASE_URL.slice(5).trim() : '');
+  if (override) {
+    return path.isAbsolute(override) ? override : path.resolve(process.cwd(), override);
+  }
   const directPath = path.join(process.cwd(), 'data.json');
   if (fs.existsSync(directPath)) return directPath;
   const frontendPath = path.join(process.cwd(), 'frontend', 'data.json');
@@ -479,8 +752,6 @@ function resolveDbPath(): string {
   if (fs.existsSync(relativeFromLib)) return relativeFromLib;
   return directPath;
 }
-
-const dbPath = resolveDbPath();
 
 const defaultDb: Database = {
   companies: [
@@ -557,23 +828,142 @@ const defaultDb: Database = {
   emails: []
 };
 
-export function getDb(): Database {
-  if (!fs.existsSync(dbPath)) {
-    fs.writeFileSync(dbPath, JSON.stringify(defaultDb, null, 2));
-    return defaultDb;
+export const CURRENT_SCHEMA_VERSION = 2;
+
+export function migrateDatabaseSchema(parsed: Database): { db: Database; migrated: boolean } {
+  let migrated = false;
+  const now = new Date().toISOString();
+
+  if (!parsed.interviews) { parsed.interviews = []; migrated = true; }
+  if (!parsed.blueprints) { parsed.blueprints = []; migrated = true; }
+  if (!parsed.emails) { parsed.emails = []; migrated = true; }
+
+  if (!parsed.organizations || parsed.organizations.length === 0) {
+    parsed.organizations = [
+      {
+        id: 'org_plantra_default',
+        name: parsed.companies?.[0]?.name || 'Plantra Labs',
+        retentionPolicyDays: 90,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    migrated = true;
   }
-  const data = fs.readFileSync(dbPath, 'utf8');
-  const parsed = JSON.parse(data);
-  
-  // Backwards compatibility for older data.json files
-  if (!parsed.interviews) parsed.interviews = [];
-  if (!parsed.blueprints) parsed.blueprints = [];
-  
-  return parsed;
+  if (!parsed.users || parsed.users.length === 0) {
+    parsed.users = [
+      {
+        id: 'usr_recruiter_default',
+        organizationId: 'org_plantra_default',
+        email: 'recruiter@omnipanel.local',
+        name: 'Workspace Recruiter',
+        role: 'LEAD_RECRUITER_ADMIN',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    migrated = true;
+  }
+
+  if (!parsed.interviewSessions) { parsed.interviewSessions = []; migrated = true; }
+  if (!parsed.transcriptSegments) { parsed.transcriptSegments = []; migrated = true; }
+  if (!parsed.interviewEvaluations) { parsed.interviewEvaluations = []; migrated = true; }
+  if (!parsed.competencies) { parsed.competencies = []; migrated = true; }
+  if (!parsed.wisprConnections) { parsed.wisprConnections = []; migrated = true; }
+  if (!parsed.wisprMeetings) { parsed.wisprMeetings = []; migrated = true; }
+  if (!parsed.wisprNotes) { parsed.wisprNotes = []; migrated = true; }
+  if (!parsed.wisprCalendarEventsNormalized) { parsed.wisprCalendarEventsNormalized = []; migrated = true; }
+  if (!parsed.hiringContexts) { parsed.hiringContexts = []; migrated = true; }
+  if (!parsed.actionItems) { parsed.actionItems = []; migrated = true; }
+  if (!parsed.auditLogs) { parsed.auditLogs = []; migrated = true; }
+  if (!parsed.integrationHealthLogs) { parsed.integrationHealthLogs = []; migrated = true; }
+
+  if ((parsed.schemaVersion || 0) < CURRENT_SCHEMA_VERSION) {
+    // Purge legacy hardcoded mock Wispr seed fixtures from production store
+    const mockMeetingIds = new Set(['wispr_mtg_debrief_01', 'wispr_mtg_ai_calib_02']);
+    const mockScratchIds = new Set(['wispr_scratch_01', 'wispr_scratch_02']);
+    const mockCalIds = new Set(['wispr_cal_01', 'wispr_cal_02']);
+
+    if (Array.isArray(parsed.wisprNotetakerMeetings)) {
+      parsed.wisprNotetakerMeetings = parsed.wisprNotetakerMeetings.filter(
+        (m: any) => !mockMeetingIds.has(m?.id)
+      );
+    } else {
+      parsed.wisprNotetakerMeetings = [];
+    }
+
+    if (Array.isArray(parsed.wisprScratchpadNotes)) {
+      parsed.wisprScratchpadNotes = parsed.wisprScratchpadNotes.filter(
+        (n: any) => !mockScratchIds.has(n?.id)
+      );
+    } else {
+      parsed.wisprScratchpadNotes = [];
+    }
+
+    if (Array.isArray(parsed.wisprCalendarEvents)) {
+      parsed.wisprCalendarEvents = parsed.wisprCalendarEvents.filter(
+        (e: any) => !mockCalIds.has(e?.id)
+      );
+    } else {
+      parsed.wisprCalendarEvents = [];
+    }
+
+    if (parsed.wisprSettings) {
+      delete parsed.wisprSettings.customApiKey;
+      parsed.wisprSettings.mcpConnected = false;
+      parsed.wisprSettings.mcpAuthStatus = 'NOT_CONNECTED';
+      parsed.wisprSettings.mcpEndpoint = process.env.WISPR_MCP_ENDPOINT || 'https://api.wisprflow.ai/connect/mcp';
+    }
+
+    parsed.schemaVersion = CURRENT_SCHEMA_VERSION;
+    migrated = true;
+  }
+
+  return { db: parsed, migrated };
+}
+
+export function getDb(): Database {
+  const currentPath = resolveDbPath();
+  if (!fs.existsSync(currentPath)) {
+    const { db } = migrateDatabaseSchema(structuredClone(defaultDb));
+    saveDb(db);
+    return db;
+  }
+  const data = fs.readFileSync(currentPath, 'utf8');
+  const parsed = JSON.parse(data) as Database;
+  const { db, migrated } = migrateDatabaseSchema(parsed);
+  if (migrated) {
+    saveDb(db);
+  }
+  return db;
 }
 
 export function saveDb(db: Database) {
-  fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+  const currentPath = resolveDbPath();
+  const dir = path.dirname(currentPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const tmpPath = `${currentPath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
+  fs.renameSync(tmpPath, currentPath);
+}
+
+export function recordIntegrationHealth(
+  db: Database,
+  subsystem: IntegrationHealthEvent['subsystem'],
+  status: IntegrationHealthEvent['status'],
+  message: string
+): void {
+  if (!db.integrationHealthLogs) db.integrationHealthLogs = [];
+  db.integrationHealthLogs.unshift({
+    id: `hlth_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    subsystem,
+    status,
+    message,
+    timestamp: new Date().toISOString(),
+  });
+  db.integrationHealthLogs = db.integrationHealthLogs.slice(0, 100);
 }
 
 /**

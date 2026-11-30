@@ -25,6 +25,7 @@ export default function WisprDictationButton({
   const [language, setLanguage] = useState<SupportedLanguageMode>(defaultLanguage);
   const [preservedTerms, setPreservedTerms] = useState<string[]>([]);
   const [justCompleted, setJustCompleted] = useState(false);
+  const [unsupportedNotice, setUnsupportedNotice] = useState<string | null>(null);
   const recognitionRef = useRef<any>(null);
 
   const finalizeSpeech = (rawText: string) => {
@@ -41,6 +42,7 @@ export default function WisprDictationButton({
   };
 
   const toggleListening = () => {
+    setUnsupportedNotice(null);
     if (isListening) {
       if (recognitionRef.current) {
         try {
@@ -60,13 +62,7 @@ export default function WisprDictationButton({
         : null;
 
     if (!SpeechRecognition) {
-      // Graceful fallback when browser SpeechRecognition is unavailable (Requirement 31)
-      setIsListening(true);
-      setInterimText('Listening via Wispr Flow voice engine...');
-      setTimeout(() => {
-        setIsListening(false);
-        finalizeSpeech(placeholderSample);
-      }, 1100);
+      setUnsupportedNotice('Live browser microphone SpeechRecognition is unavailable in this browser. Please type directly or use Chromium/Chrome/Edge.');
       return;
     }
 
@@ -92,8 +88,11 @@ export default function WisprDictationButton({
         setInterimText(currentInterim || accumulated);
       };
 
-      rec.onerror = () => {
+      rec.onerror = (ev: any) => {
         setIsListening(false);
+        if (ev?.error && ev.error !== 'aborted') {
+          setUnsupportedNotice(`Microphone recognition error: ${ev.error}`);
+        }
       };
 
       rec.onend = () => {
@@ -103,14 +102,10 @@ export default function WisprDictationButton({
       rec.start();
       recognitionRef.current = rec;
       setIsListening(true);
-    } catch {
+    } catch (err: any) {
       setIsListening(false);
-      finalizeSpeech(placeholderSample);
+      setUnsupportedNotice(err?.message || 'Unable to start browser voice dictation.');
     }
-  };
-
-  const handleSampleDictation = () => {
-    finalizeSpeech(placeholderSample);
   };
 
   return (
@@ -155,7 +150,7 @@ export default function WisprDictationButton({
             value={language}
             onChange={(e) => setLanguage(e.target.value as SupportedLanguageMode)}
             className="bg-transparent text-white/80 focus:outline-none cursor-pointer"
-            title="Wispr Flow Multilingual & Hinglish Code-Switching Mode"
+            title="Browser Dictation Multilingual Mode"
           >
             <option value="hi-en" className="bg-[#0a0a0d] text-white">
               EN + Hinglish
@@ -168,18 +163,13 @@ export default function WisprDictationButton({
             </option>
           </select>
         </div>
-
-        {/* 1-Click Simulated Voice Sample for instant demo without mic */}
-        <button
-          type="button"
-          onClick={handleSampleDictation}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] text-[10.5px] font-mono text-white/60 hover:text-white transition cursor-pointer"
-          title="Simulate spoken Wispr Flow voice input"
-        >
-          <Wand2 className="w-3 h-3 text-purple-400" />
-          <span>Voice Sample</span>
-        </button>
       </div>
+
+      {unsupportedNotice && (
+        <div className="text-[11px] font-mono text-amber-300/90 bg-amber-950/30 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+          {unsupportedNotice}
+        </div>
+      )}
 
       {isListening && interimText && (
         <div className="text-[11px] font-mono text-emerald-300/90 bg-emerald-950/30 border border-emerald-500/30 rounded-lg px-2.5 py-1.5 flex items-center gap-2">

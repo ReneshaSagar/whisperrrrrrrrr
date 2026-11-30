@@ -889,16 +889,19 @@ export default function InterviewRoom({
           timestamp: nowClock,
         } as any]);
 
-        fetch(`/api/wispr/interview/${interviewId}`, {
+        fetch(`/api/interviews/${interviewId}/transcript`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            action: 'APPEND_STATEMENT',
+            action: 'APPEND_SEGMENT',
             speaker: candidateName,
+            speakerRole: 'CANDIDATE',
             round: round.round_name,
             text: wisprNormalized,
-            displayTime: `${nowClock} IST`,
+            startTimestamp: new Date().toISOString(),
             language: wisprLanguageRef.current,
+            source: 'BROWSER_SPEECH_FALLBACK',
+            consentGranted: wisprConsentRef.current,
           }),
         }).catch(() => {});
       }
@@ -1067,11 +1070,38 @@ export default function InterviewRoom({
     }, 300);
   };
 
-  // Echo-gated Speech Recognition with real-time direct address detection
+  // Echo-gated Speech Recognition with real-time direct address detection + cross-browser MediaRecorder STT fallback
   const setupSpeechRecognition = () => {
     if (typeof window === 'undefined') return;
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) return;
+    if (!SpeechRecognition) {
+      // Cross-browser fallback for Firefox / Safari using MediaRecorder -> Server Gemini STT
+      if (localStreamRef.current && typeof MediaRecorder !== 'undefined') {
+        try {
+          const audioStream = new MediaStream(localStreamRef.current.getAudioTracks());
+          const recorder = new MediaRecorder(audioStream, { mimeType: MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : undefined });
+          recorder.ondataavailable = async (ev) => {
+            if (ev.data && ev.data.size > 2048 && testStateRef.current === 'RUNNING' && introPhaseRef.current === 'INTERVIEW_RUNNING' && !isAiSpeakingRef.current && wisprConsentRef.current) {
+              const form = new FormData();
+              form.append('audio', ev.data, 'chunk.webm');
+              form.append('language', wisprLanguageRef.current);
+              try {
+                const sttRes = await fetch(`/api/interviews/${interviewId}/transcribe-chunk`, { method: 'POST', body: form });
+                const sttJson = await sttRes.json();
+                if (sttJson?.ok && sttJson.text && sttJson.text.trim().length >= 4) {
+                  handleCandidateUtterance(sttJson.text.trim());
+                }
+              } catch {}
+            }
+          };
+          recorder.start(8000);
+          addLog('Transcription', 'Cross-browser server audio STT fallback initialized (MediaRecorder).');
+        } catch (err) {
+          addLog('Transcription', 'Browser SpeechRecognition unavailable; relying on Agora + Gemini Live STT data stream.');
+        }
+      }
+      return;
+    }
     try {
       if (recognitionRef.current) {
         try { recognitionRef.current.abort(); } catch (e) {}
@@ -1696,6 +1726,10 @@ CRITICAL RULES & SCOPE:
       // Attach event listeners BEFORE joining the channel
       if (clientRef.current) clientRef.current.removeAllListeners?.();
 
+      clientRef.current.on("connection-state-change", (curState: string, revState: string, reason?: string) => {
+        addLog('RTC', `Connection state: ${revState} -> ${curState}${reason ? ` (${reason})` : ''}`);
+      });
+
       clientRef.current.on("user-joined", (user: any) => {
         addLog('RTC', `[user-joined] Remote UID ${user.uid} joined channel`);
       });
@@ -1768,16 +1802,35 @@ CRITICAL RULES & SCOPE:
               });
 
               if (numUid !== candidateUid && data.is_final && data.text.trim().length > 4) {
-                fetch(`/api/wispr/interview/${interviewId}`, {
+                fetch(`/api/interviews/${interviewId}/transcript`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
-                    action: 'APPEND_STATEMENT',
+                    action: 'APPEND_SEGMENT',
                     speaker: speakerName,
+                    speakerRole: 'AI_INTERVIEWER',
                     round: round.round_name,
                     text: data.text,
-                    displayTime: `${nowClock} IST`,
+                    startTimestamp: new Date().toISOString(),
                     language: wisprLanguageRef.current,
+                    source: 'AGORA_GEMINI_LIVE',
+                    consentGranted: wisprConsentRef.current,
+                  }),
+                }).catch(() => {});
+              } else if (numUid === candidateUid && data.is_final && data.text.trim().length > 4) {
+                fetch(`/api/interviews/${interviewId}/transcript`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'APPEND_SEGMENT',
+                    speaker: candidateName,
+                    speakerRole: 'CANDIDATE',
+                    round: round.round_name,
+                    text: data.text,
+                    startTimestamp: new Date().toISOString(),
+                    language: wisprLanguageRef.current,
+                    source: 'AGORA_GEMINI_LIVE',
+                    consentGranted: wisprConsentRef.current,
                   }),
                 }).catch(() => {});
               }
@@ -2641,12 +2694,12 @@ CRITICAL RULES & SCOPE:
                   </div>
                 )}
 
-                {/* Wispr Flow Explicit Recording Consent & Multilingual Mode (Requirements 9 & 26) */}
+                {/* Explicit Recording Consent & Multilingual Mode (Agora + Gemini Live) */}
                 <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/25 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-mono font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                      Wispr Flow Live Transcription
+                      Live Interview Transcription (Agora + Gemini)
                     </span>
                     <select
                       value={wisprLanguageMode}
@@ -2665,21 +2718,21 @@ CRITICAL RULES & SCOPE:
                       onChange={(e) => {
                         const granted = e.target.checked;
                         setWisprConsentGranted(granted);
-                        fetch(`/api/wispr/interview/${interviewId}`, {
+                        fetch(`/api/interviews/${interviewId}/transcript`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
                             action: 'RECORD_CONSENT',
-                            granted,
-                            candidateName,
-                            languageMode: wisprLanguageMode,
+                            consentGranted: granted,
+                            speaker: candidateName,
+                            language: wisprLanguageMode,
                           }),
                         }).catch(() => {});
                       }}
                       className="mt-0.5 rounded border-emerald-500/40 bg-black text-emerald-500 focus:ring-emerald-500/30 cursor-pointer"
                     />
                     <span className="text-[11px] text-zinc-300 leading-snug">
-                      I explicitly consent to live Wispr Flow speech-to-text transcription and AES-256-GCM encrypted Minutes of Meeting (MoM) generation for this interview.
+                      I explicitly consent to live Agora WebRTC audio streaming, Gemini Live speech-to-text transcription, and encrypted evaluation storage for this interview.
                     </span>
                   </label>
                 </div>
@@ -2978,7 +3031,7 @@ CRITICAL RULES & SCOPE:
                 title="Toggle Live Wispr Flow Transcript Sidebar"
               >
                 <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden sm:inline">Wispr Transcript</span>
+                <span className="hidden sm:inline">Live Transcript</span>
                 <span className="px-1.5 py-0.2 rounded-full bg-black/40 text-[10px] text-emerald-300">
                   {transcript.filter((t) => !t.text.includes('[SILENT CONTEXT ONLY')).length}
                 </span>
