@@ -1,0 +1,16 @@
+.git
+.gitignore
+node_modules
+**/node_modules
+frontend/.next
+.next
+.env
+.env.*
+frontend/.env
+frontend/.env.*
+!*.example
+!**/*.example
+*.log
+*.tmp
+.DS_Store
+photos

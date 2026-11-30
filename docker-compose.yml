@@ -1,0 +1,33 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      # Optional runtime variables — app starts and serves its UI cleanly even when unset
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+      WISPR_MCP_ENDPOINT: ${WISPR_MCP_ENDPOINT:-https://api.wisprflow.ai/connect/mcp}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      WISPR_TOKEN_ENCRYPTION_KEY: ${WISPR_TOKEN_ENCRYPTION_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_DIRECT_API_KEY: ${GEMINI_DIRECT_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      REQUESTY_API_KEY: ${REQUESTY_API_KEY:-}
+      NEXT_PUBLIC_AGORA_APP_ID: ${NEXT_PUBLIC_AGORA_APP_ID:-}
+      AGORA_APP_ID: ${AGORA_APP_ID:-}
+      AGORA_APP_CERTIFICATE: ${AGORA_APP_CERTIFICATE:-}
+      AGORA_CUSTOMER_ID: ${AGORA_CUSTOMER_ID:-}
+      AGORA_CUSTOMER_SECRET: ${AGORA_CUSTOMER_SECRET:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      BRIGHTDATA_API_TOKEN: ${BRIGHTDATA_API_TOKEN:-}
+      BRIGHTDATA_DATASET_ID: ${BRIGHTDATA_DATASET_ID:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      GMAIL_USER: ${GMAIL_USER:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+    restart: unless-stopped
