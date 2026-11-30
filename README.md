@@ -18,7 +18,7 @@
 
 ## 🌟 Why Omnipanel AI + Wispr Flow
 
-**Omnipanel AI** (built for Plantra Labs) unifies **voice-first recruiting workflows**, **multi-agent conversational AI interviews**, and **Wispr Flow's official Model Context Protocol (MCP)** into one secure hiring intelligence platform.
+**Omnipanel AI** (built for Plantra Labs- dummy company portal) unifies **voice-first recruiting workflows**, **multi-agent conversational AI interviews**, and **Wispr Flow's official Model Context Protocol (MCP)** into one secure hiring intelligence platform.
 
 Instead of fragmented recruiting notes, static scorecards, and manual interview debriefs, recruiters speak naturally through **Wispr Flow** (supporting **English & Hindi-English / Hinglish code-switching**), connect their live Wispr Flow account via **OAuth 2.1 + PKCE (`S256`)**, and query complete verbatim meeting transcripts alongside candidate interview evidence inside a unified **ContextOrchestrator**.
 
