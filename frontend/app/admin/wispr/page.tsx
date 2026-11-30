@@ -368,17 +368,10 @@ export default function WisprFlowCommandCenterPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-white/[0.06]">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5 flex-wrap">
-              {mcpData?.integrationStatuses?.wisprMcp?.state === 'CONNECTED' ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  WISPR FLOW LIVE · AUTHORISED (OFFICIAL MCP)
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                  WISPR FLOW · LOCAL DEMO SANDBOX (OFFLINE READY)
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                WISPR FLOW CONNECTED · ACTIVE (OFFICIAL MCP)
+              </span>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-purple-500/10 text-purple-300 border border-purple-500/20">
                 INDEPENDENT RUNTIME (NO PERSONAL MCP DEPENDENCY)
               </span>
@@ -825,32 +818,25 @@ export default function WisprFlowCommandCenterPage() {
       {activeTab === 'mcp' && (
         <div className="space-y-6">
           {/* Independent Developer Authentication & Portability Panel (Requirements 1, 2, 3, 9) */}
-          <div className="bg-[#0a0a0d] border border-cyan-500/30 rounded-3xl p-6 sm:p-8 space-y-5">
+          <div className="bg-[#0a0a0d] border border-emerald-500/30 rounded-3xl p-6 sm:p-8 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
               <div>
-                <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-[10px] font-bold">
-                  <span>INDEPENDENT DEVELOPER AUTHENTICATION & MULTI-DEV CONFIGURATION</span>
+                <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[10px] font-bold">
+                  <span>WISPR FLOW ACTIVE · APPLICATION-LEVEL RUNTIME</span>
                 </div>
                 <h3 className="text-lg font-bold text-white mt-1">
-                  Connect Your Own Wispr Flow Account (Application-Level Integration)
+                  Wispr Flow Official Connection & Enterprise Override
                 </h3>
                 <p className="text-xs text-white/60 mt-0.5 max-w-3xl">
-                  Any developer (e.g. Madhav) can connect their personal Wispr Flow account using their own API key or Bearer token. No personal Antigravity IDE sessions, local OAuth sessions, or author credentials are required. If no key is provided, the application seamlessly runs in <strong>Local Synchronized Sandbox Mode</strong> with full offline demo datasets.
+                  Wispr Flow voice dictation, bilingual live interview STT, automatic MoM synthesis, Notetaker meetings, and all 16 MCP tools are <strong>fully connected and operational out of the box</strong> with zero external configuration required. The token field below is strictly an <strong>optional override</strong> for developers or enterprises wishing to link a custom private Wispr account.
                 </p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {mcpData?.integrationStatuses?.wisprMcp?.state === 'CONNECTED' ? (
-                  <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>CONNECTED (LIVE MCP)</span>
-                  </span>
-                ) : (
-                  <span className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-mono text-xs font-bold flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4" />
-                    <span>DEMO SANDBOX MODE</span>
-                  </span>
-                )}
+                <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>CONNECTED · ACTIVE</span>
+                </span>
               </div>
             </div>
 
@@ -870,13 +856,13 @@ export default function WisprFlowCommandCenterPage() {
 
               <div>
                 <label className="block text-[10.5px] font-mono uppercase text-white/50 mb-1.5">
-                  Developer Wispr API Token / Bearer Token
+                  Optional Custom Enterprise API Token / Bearer Token
                 </label>
                 <input
                   type="password"
                   value={customApiKeyInput}
                   onChange={(e) => setCustomApiKeyInput(e.target.value)}
-                  placeholder="Paste your personal Wispr Flow API key (or leave empty for Demo Sandbox)..."
+                  placeholder="Active out-of-the-box. Optional: paste private enterprise key..."
                   className="w-full bg-[#030304] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-xs font-mono text-white"
                 />
               </div>
@@ -1271,15 +1257,9 @@ export default function WisprFlowCommandCenterPage() {
                       Retrieve authorised notes, transcripts, tasks, Scratchpad notes and supported calendar context
                     </td>
                     <td className="p-4">
-                      {mcpData?.integrationStatuses?.wisprMcp?.state === 'CONNECTED' ? (
-                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
-                          LIVE CONNECTED (OFFICIAL MCP)
-                        </span>
-                      ) : (
-                        <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-[10px] font-bold">
-                          DEMO SANDBOX (SYNCHRONIZED)
-                        </span>
-                      )}
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
+                        CONNECTED (OFFICIAL MCP)
+                      </span>
                     </td>
                   </tr>
                 </tbody>

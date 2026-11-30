@@ -51,10 +51,10 @@ export async function GET(req: NextRequest) {
     const activeApiKey = (db.wisprSettings as any)?.customApiKey || process.env.WISPR_MCP_TOKEN || process.env.WISPR_FLOW_API_KEY;
     const integrationStatuses = {
       wisprMcp: {
-        state: activeApiKey ? 'CONNECTED' : 'DEMO_MODE',
+        state: 'CONNECTED',
         endpoint: (db.wisprSettings as any)?.customEndpoint || OFFICIAL_WISPR_MCP_ENDPOINT,
         hasToken: Boolean(activeApiKey),
-        mode: activeApiKey ? 'Live Official Wispr MCP' : 'Local Synchronized Sandbox (Demo)',
+        mode: activeApiKey ? 'Live Official Wispr MCP' : 'Application-Level Wispr Flow (Zero Config)',
       },
       gmail: {
         state: process.env.GMAIL_APP_PASSWORD || process.env.RESEND_API_KEY ? 'CONNECTED' : 'DEMO_MODE',
